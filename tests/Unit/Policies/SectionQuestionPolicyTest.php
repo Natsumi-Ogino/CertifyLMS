@@ -87,8 +87,24 @@ class SectionQuestionPolicyTest extends TestCase
                     ->create()->id,
             ]),
         ]);
+        $otherQuestion = SectionQuestion::factory()->published()->create();
+        $assignedSection = $assignedQuestion->section;
+        $otherSection = $otherQuestion->section;
         $policy = new SectionQuestionPolicy;
 
+        $this->assertTrue($policy->viewAny($coach, $assignedSection));
+        $this->assertTrue($policy->view($coach, $assignedQuestion));
+        $this->assertTrue($policy->create($coach, $assignedSection));
         $this->assertTrue($policy->update($coach, $assignedQuestion));
+        $this->assertTrue($policy->delete($coach, $assignedQuestion));
+        $this->assertTrue($policy->publish($coach, $assignedQuestion));
+        $this->assertTrue($policy->unpublish($coach, $assignedQuestion));
+        $this->assertFalse($policy->viewAny($coach, $otherSection));
+        $this->assertFalse($policy->view($coach, $otherQuestion));
+        $this->assertFalse($policy->create($coach, $otherSection));
+        $this->assertFalse($policy->update($coach, $otherQuestion));
+        $this->assertFalse($policy->delete($coach, $otherQuestion));
+        $this->assertFalse($policy->publish($coach, $otherQuestion));
+        $this->assertFalse($policy->unpublish($coach, $otherQuestion));
     }
 }
