@@ -66,9 +66,29 @@ class SectionPolicyTest extends TestCase
         $part = Part::factory()->for($assignedCert)->published()->create();
         $chapter = Chapter::factory()->for($part)->published()->create();
         $section = Section::factory()->for($chapter)->published()->create();
+        $otherCert = Certification::factory()->published()->create();
+        $otherPart = Part::factory()->for($otherCert)->published()->create();
+        $otherChapter = Chapter::factory()->for($otherPart)->published()->create();
+        $otherSection = Section::factory()->for($otherChapter)->published()->create();
         $policy = new SectionPolicy;
 
+        $this->assertTrue($policy->viewAny($coach, $chapter));
+        $this->assertTrue($policy->view($coach, $section));
+        $this->assertTrue($policy->create($coach, $chapter));
         $this->assertTrue($policy->update($coach, $section));
+        $this->assertTrue($policy->delete($coach, $section));
+        $this->assertTrue($policy->publish($coach, $section));
+        $this->assertTrue($policy->unpublish($coach, $section));
+        $this->assertTrue($policy->reorder($coach, $chapter));
         $this->assertTrue($policy->preview($coach, $section));
+        $this->assertFalse($policy->viewAny($coach, $otherChapter));
+        $this->assertFalse($policy->view($coach, $otherSection));
+        $this->assertFalse($policy->create($coach, $otherChapter));
+        $this->assertFalse($policy->update($coach, $otherSection));
+        $this->assertFalse($policy->delete($coach, $otherSection));
+        $this->assertFalse($policy->publish($coach, $otherSection));
+        $this->assertFalse($policy->unpublish($coach, $otherSection));
+        $this->assertFalse($policy->reorder($coach, $otherChapter));
+        $this->assertFalse($policy->preview($coach, $otherSection));
     }
 }
