@@ -128,6 +128,7 @@ class OnboardingTest extends TestCase
 
         $response = $this->get($url);
 
+        $response->assertStatus(410);
         $response->assertViewIs('auth.invitation-invalid');
     }
 
@@ -204,6 +205,35 @@ class OnboardingTest extends TestCase
             'id' => $invitation->id,
             'status' => InvitationStatus::Accepted->value,
         ]);
+    }
+
+    public function test_store_rejects_reused_invitation_without_updating_user(): void
+    {
+        $invitation = $this->freshInvitation();
+
+        $initialResponse = $this->post($this->postUrl($invitation), [
+            'name' => '初回登録名',
+            'password' => 'first-password',
+            'password_confirmation' => 'first-password',
+        ]);
+
+        $initialResponse->assertRedirect(route('dashboard.index'));
+
+        $user = $invitation->user->fresh();
+        $originalPassword = $user->password;
+
+        $response = $this->post($this->postUrl($invitation), [
+            'name' => '不正な変更名',
+            'password' => 'changed-password',
+            'password_confirmation' => 'changed-password',
+        ]);
+
+        $response->assertStatus(410);
+
+        $user->refresh();
+
+        $this->assertSame('初回登録名', $user->name);
+        $this->assertSame($originalPassword, $user->password);
     }
 
     public function test_store_does_not_create_new_user_row(): void

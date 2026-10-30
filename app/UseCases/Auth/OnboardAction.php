@@ -43,7 +43,9 @@ final class OnboardAction
     public function __invoke(Invitation $invitation, array $validated): User
     {
         $user = DB::transaction(function () use ($invitation, $validated) {
-            $invitation->refresh();
+            $invitation = Invitation::query()
+                ->lockForUpdate()
+                ->findOrFail($invitation->id);
             $user = $invitation->user;
 
             if (
@@ -101,6 +103,11 @@ final class OnboardAction
                     reason: 'オンボーディング初期付与',
                 );
             }
+
+            $invitation->update([
+                'status' => InvitationStatus::Accepted->value,
+                'accepted_at' => $now,
+            ]);
 
             return $user->refresh();
         });
