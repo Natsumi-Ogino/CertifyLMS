@@ -25,12 +25,9 @@ final class PasswordController extends Controller
         $action->update($request->user(), $input);
 
         Auth::logoutOtherDevices((string) $request->input('password'));
-        Auth::guard('web')->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
 
         return redirect()
-            ->route('login')
-            ->with('status', 'パスワードを変更しました。再度ログインしてください。');
+            ->route('settings.profile.edit', ['tab' => 'password'])
+            ->with('success', 'パスワードを変更しました。');
     }
 }
