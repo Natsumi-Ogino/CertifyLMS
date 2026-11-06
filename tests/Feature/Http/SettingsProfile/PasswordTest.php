@@ -24,7 +24,7 @@ class PasswordTest extends TestCase
         ])->assertRedirect('/login');
     }
 
-    public function test_all_roles_and_graduated_student_can_update_password_and_are_logged_out(): void
+    public function test_all_roles_and_graduated_student_can_update_password_and_remain_authenticated(): void
     {
         Event::fake([OtherDeviceLogout::class]);
 
@@ -52,13 +52,13 @@ class PasswordTest extends TestCase
                     'password' => 'new-password',
                     'password_confirmation' => 'new-password',
                 ])
-                ->assertRedirect('/login')
-                ->assertSessionHas('status');
+                ->assertRedirect('/settings/profile?tab=password')
+                ->assertSessionHas('success');
 
             $this->assertTrue(
                 Hash::check('new-password', (string) $user->fresh()->password),
             );
-            $this->assertGuest();
+            $this->assertAuthenticatedAs($user);
         }
 
         Event::assertDispatchedTimes(OtherDeviceLogout::class, 4);
