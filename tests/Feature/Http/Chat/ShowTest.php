@@ -85,11 +85,13 @@ class ShowTest extends TestCase
         ]);
         ChatMessage::factory()->create(['chat_room_id' => $roomOther->id, 'sender_user_id' => $coach->id]);
         ChatMessage::factory()->create(['chat_room_id' => $roomOther->id, 'sender_user_id' => $coach->id]);
+        ChatMessage::factory()->create(['chat_room_id' => $roomOther->id, 'sender_user_id' => $student->id]);
 
         $response = $this->actingAs($student)->get(route('chat.show', $roomCurrent));
 
         $response->assertOk();
         $response->assertSee('aria-label="未読 2 件"', false);
+        $response->assertDontSee('aria-label="未読 3 件"', false);
     }
 
     public function test_admin_can_view_via_admin_route_without_updating_last_read_at(): void
