@@ -173,6 +173,16 @@ class EnrollmentTest extends TestCase
         $assigned = Enrollment::factory()->for($assignedCert)->create();
         Enrollment::factory()->create(); // 未担当 cert、coach 視点では見えないはず
 
+        $unassignedCert = Certification::factory()->published()->create();
+        CertificationCoachAssignment::create([
+            'certification_id' => $unassignedCert->id,
+            'user_id' => $coach->id,
+            'assigned_by_user_id' => User::factory()->admin()->create()->id,
+            'assigned_at' => now()->subDay(),
+            'unassigned_at' => now(),
+        ]);
+        Enrollment::factory()->for($unassignedCert)->create();
+
         // Act
         $results = Enrollment::forUser($coach)->get();
 
