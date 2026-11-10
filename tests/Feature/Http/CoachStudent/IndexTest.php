@@ -26,7 +26,14 @@ class IndexTest extends TestCase
         // Arrange
         $admin = User::factory()->admin()->create();
         $coach = User::factory()->coach()->create();
-        $student = User::factory()->student()->create();
+        $assignedStudent = User::factory()->student()->create([
+            'name' => 'Assigned Student',
+            'email' => 'assigned-student@example.com',
+        ]);
+        $otherStudent = User::factory()->student()->create([
+            'name' => 'Other Student',
+            'email' => 'other-student@example.com',
+        ]);
 
         $assignedCert = Certification::factory()->published()->create(['name' => 'Assigned Cert']);
         $otherCert = Certification::factory()->published()->create(['name' => 'Other Cert']);
@@ -40,11 +47,11 @@ class IndexTest extends TestCase
         ]);
 
         Enrollment::factory()->learning()->create([
-            'user_id' => $student->id,
+            'user_id' => $assignedStudent->id,
             'certification_id' => $assignedCert->id,
         ]);
         Enrollment::factory()->learning()->create([
-            'user_id' => $student->id,
+            'user_id' => $otherStudent->id,
             'certification_id' => $otherCert->id,
         ]);
 
@@ -53,7 +60,11 @@ class IndexTest extends TestCase
 
         // Assert
         $response->assertOk();
+        $response->assertSee('Assigned Student');
+        $response->assertSee('assigned-student@example.com');
         $response->assertSee('Assigned Cert');
+        $response->assertDontSee('Other Student');
+        $response->assertDontSee('other-student@example.com');
         $response->assertDontSee('Other Cert');
     }
 
