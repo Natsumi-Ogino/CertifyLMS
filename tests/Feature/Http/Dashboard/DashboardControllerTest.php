@@ -69,6 +69,26 @@ class DashboardControllerTest extends TestCase
         $response->assertViewIs('dashboard.graduated');
     }
 
+    public function test_graduated_student_sidebar_shows_only_available_features(): void
+    {
+        $graduated = User::factory()->student()->graduated()->create();
+
+        $response = $this->actingAs($graduated)->get(route('dashboard.index'));
+
+        $response->assertOk();
+        $response->assertSee(route('dashboard.index'));
+        $response->assertSee(route('enrollments.index'));
+        $response->assertSee(route('settings.profile.edit'));
+        $response->assertDontSee(route('certifications.index'));
+        $response->assertDontSee(route('learning.index'));
+        $response->assertDontSee(route('mock-exam.fallback.index'));
+        $response->assertDontSee(route('chat.index'));
+        $response->assertDontSee('質問掲示板');
+        $response->assertDontSee('AI 相談');
+        $response->assertDontSee(route('meetings.fallback.create'));
+        $response->assertDontSee('デフォルト資格');
+    }
+
     public function test_student_dashboard_renders_resume_card_with_last_viewed_section(): void
     {
         // Arrange: 学習中資格 + 公開 Section + 直近の学習履歴

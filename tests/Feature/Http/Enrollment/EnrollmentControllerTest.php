@@ -37,12 +37,39 @@ class EnrollmentControllerTest extends TestCase
         });
     }
 
+    public function test_graduated_student_can_view_own_enrollments_only(): void
+    {
+        $graduated = User::factory()->student()->graduated()->create();
+        $ownEnrollment = Enrollment::factory()->for($graduated)->passed()->create();
+        $otherEnrollment = Enrollment::factory()->passed()->create();
+
+        $response = $this->actingAs($graduated)->get(route('enrollments.index'));
+
+        $response->assertOk();
+        $response->assertViewIs('enrollment.index');
+        $response->assertViewHas('enrollments', function ($enrollments) use ($ownEnrollment, $otherEnrollment) {
+            return $enrollments->pluck('id')->contains($ownEnrollment->id)
+                && ! $enrollments->pluck('id')->contains($otherEnrollment->id);
+        });
+    }
+
     public function test_show_allows_owner_student(): void
     {
         $student = User::factory()->student()->inProgress()->create();
         $enrollment = Enrollment::factory()->for($student)->create();
 
         $response = $this->actingAs($student)->get(route('enrollments.show', $enrollment));
+
+        $response->assertOk();
+        $response->assertViewIs('enrollment.show');
+    }
+
+    public function test_show_allows_graduated_owner_student(): void
+    {
+        $graduated = User::factory()->student()->graduated()->create();
+        $enrollment = Enrollment::factory()->for($graduated)->passed()->create();
+
+        $response = $this->actingAs($graduated)->get(route('enrollments.show', $enrollment));
 
         $response->assertOk();
         $response->assertViewIs('enrollment.show');
