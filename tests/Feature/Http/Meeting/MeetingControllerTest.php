@@ -10,7 +10,9 @@ use App\Models\Certification;
 use App\Models\CoachAvailability;
 use App\Models\Enrollment;
 use App\Models\Meeting;
+use App\Models\MeetingQuotaTransaction;
 use App\Models\User;
+use App\Services\MeetingQuotaService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -327,6 +329,12 @@ class MeetingControllerTest extends TestCase
         $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
             'scheduled_at' => now()->addDays(3)->startOfHour(),
         ]);
+        $consumed = MeetingQuotaTransaction::factory()->consumed($meeting->id)->create([
+            'user_id' => $student->id,
+        ]);
+        $meeting->update(['meeting_quota_transaction_id' => $consumed->id]);
+
+        $this->assertSame(4, app(MeetingQuotaService::class)->remaining($student));
 
         // Act
         $response = $this->actingAs($student)->post(route('meetings.cancel', $meeting));
@@ -339,6 +347,74 @@ class MeetingControllerTest extends TestCase
             'related_meeting_id' => $meeting->id,
             'type' => MeetingQuotaTransactionType::Refunded->value,
             'amount' => 1,
+        ]);
+        $this->assertSame(5, app(MeetingQuotaService::class)->remaining($student));
+    }
+
+    public function test_coach_cancel_refunds_quota_to_student(): void
+    {
+        $student = User::factory()->student()->inProgress()->create(['max_meetings' => 5]);
+        $coach = User::factory()->coach()->inProgress()->create();
+        $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
+            'scheduled_at' => now()->addDays(3)->startOfHour(),
+        ]);
+        $consumed = MeetingQuotaTransaction::factory()->consumed($meeting->id)->create([
+            'user_id' => $student->id,
+        ]);
+        $meeting->update(['meeting_quota_transaction_id' => $consumed->id]);
+
+        $response = $this->actingAs($coach)->post(route('meetings.cancel', $meeting));
+
+        $response->assertRedirect();
+        $this->assertSame(MeetingStatus::Canceled, $meeting->fresh()->status);
+        $this->assertDatabaseHas('meeting_quota_transactions', [
+            'user_id' => $student->id,
+            'related_meeting_id' => $meeting->id,
+            'type' => MeetingQuotaTransactionType::Refunded->value,
+            'amount' => 1,
+        ]);
+        $this->assertDatabaseMissing('meeting_quota_transactions', [
+            'user_id' => $coach->id,
+            'related_meeting_id' => $meeting->id,
+            'type' => MeetingQuotaTransactionType::Refunded->value,
+        ]);
+    }
+
+    public function test_cancel_does_not_refund_quota_twice(): void
+    {
+        $student = User::factory()->student()->inProgress()->create(['max_meetings' => 5]);
+        $coach = User::factory()->coach()->inProgress()->create();
+        $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
+            'scheduled_at' => now()->addDays(3)->startOfHour(),
+        ]);
+
+        $this->actingAs($student)->post(route('meetings.cancel', $meeting))->assertRedirect();
+        $this->actingAs($student)->post(route('meetings.cancel', $meeting))->assertForbidden();
+
+        $this->assertSame(1, MeetingQuotaTransaction::query()
+            ->where('user_id', $student->id)
+            ->where('related_meeting_id', $meeting->id)
+            ->where('type', MeetingQuotaTransactionType::Refunded->value)
+            ->count());
+    }
+
+    public function test_cancel_does_not_refund_quota_after_meeting_start(): void
+    {
+        $student = User::factory()->student()->inProgress()->create(['max_meetings' => 5]);
+        $coach = User::factory()->coach()->inProgress()->create();
+        $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
+            'scheduled_at' => now()->subMinute(),
+        ]);
+
+        $response = $this->actingAs($student)->post(route('meetings.cancel', $meeting));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error');
+        $this->assertSame(MeetingStatus::Reserved, $meeting->fresh()->status);
+        $this->assertDatabaseMissing('meeting_quota_transactions', [
+            'user_id' => $student->id,
+            'related_meeting_id' => $meeting->id,
+            'type' => MeetingQuotaTransactionType::Refunded->value,
         ]);
     }
 }
