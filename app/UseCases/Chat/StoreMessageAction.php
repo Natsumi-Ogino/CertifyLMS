@@ -9,6 +9,8 @@ use App\Models\ChatMember;
 use App\Models\ChatMessage;
 use App\Models\ChatRoom;
 use App\Models\User;
+use App\Notifications\ChatMessageReceivedNotification;
+use App\Services\BusinessNotificationService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,12 +23,14 @@ use Illuminate\Support\Facades\DB;
  */
 final class StoreMessageAction
 {
+    public function __construct(private readonly BusinessNotificationService $notifications) {}
+
     /**
      * @param array{body: string} $validated
      */
     public function __invoke(User $sender, ChatRoom $room, array $validated): ChatMessage
     {
-        return DB::transaction(function () use ($sender, $room, $validated) {
+        $message = DB::transaction(function () use ($sender, $room, $validated) {
             $message = ChatMessage::create([
                 'chat_room_id' => $room->id,
                 'sender_user_id' => $sender->id,
@@ -44,5 +48,21 @@ final class StoreMessageAction
 
             return $message;
         });
+
+        $message->load('sender');
+        $room->members()
+            ->with('user')
+            ->where('user_id', '!=', $sender->id)
+            ->get()
+            ->each(function (ChatMember $member) use ($message): void {
+                if ($member->user !== null) {
+                    $this->notifications->send(
+                        $member->user,
+                        new ChatMessageReceivedNotification($message),
+                    );
+                }
+            });
+
+        return $message;
     }
 }

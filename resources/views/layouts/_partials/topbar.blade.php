@@ -45,7 +45,12 @@
 
     {{-- 通知ベル + 通知ポップオーバー(ベル横アンカー) --}}
     @if (Route::has('notifications.index'))
-        <div class="relative" data-notification-popover-root>
+        <div
+            class="relative"
+            data-notification-popover-root
+            data-feed-url="{{ route('notifications.feed') }}"
+            data-mark-all-url="{{ route('notifications.markAllAsRead') }}"
+        >
             <button
                 type="button"
                 data-notification-popover-trigger

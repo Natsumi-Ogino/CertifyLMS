@@ -115,6 +115,8 @@ class MeetingControllerTest extends TestCase
             'enrollment_id' => $enrollment->id,
             'status' => MeetingStatus::Reserved->value,
         ]);
+        $this->assertSame(0, $student->notifications()->count());
+        $this->assertSame('meeting_reserved', $coach->notifications()->first()->data['notification_type']);
     }
 
     public function test_store_rejects_non_zero_minutes(): void
@@ -164,6 +166,8 @@ class MeetingControllerTest extends TestCase
 
         $response->assertRedirect();
         $this->assertSame(MeetingStatus::Canceled, $meeting->fresh()->status);
+        $this->assertSame(0, $student->notifications()->count());
+        $this->assertSame('meeting_canceled', $coach->notifications()->first()->data['notification_type']);
     }
 
     public function test_index_as_coach_only_lists_own_meetings(): void
@@ -378,6 +382,8 @@ class MeetingControllerTest extends TestCase
             'related_meeting_id' => $meeting->id,
             'type' => MeetingQuotaTransactionType::Refunded->value,
         ]);
+        $this->assertSame(0, $coach->notifications()->count());
+        $this->assertSame('meeting_canceled', $student->notifications()->first()->data['notification_type']);
     }
 
     public function test_cancel_does_not_refund_quota_twice(): void

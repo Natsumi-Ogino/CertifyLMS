@@ -24,6 +24,7 @@ use App\Http\Controllers\MockExamController;
 use App\Http\Controllers\MockExamQuestionController;
 use App\Http\Controllers\MockExamSessionController;
 use App\Http\Controllers\MockExamSessionMonitorController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\QaReplyController;
 use App\Http\Controllers\QaThreadController;
@@ -362,6 +363,18 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
         ->name('mock-exam-sessions.destroy');
     Route::patch('mock-exam-sessions/{session}/answers', [MockExamAnswerController::class, 'update'])
         ->name('mock-exam-sessions.answers.update');
+});
+
+// ============================================================
+// ログインユーザー共通 — 通知一覧 / 既読化
+// 修了済ユーザーも過去通知を閲覧できるよう active-learning は適用しない。
+// ============================================================
+Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::get('feed', [NotificationController::class, 'feed'])->name('feed');
+    Route::post('mark-all-as-read', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    Route::post('{notification}/read', [NotificationController::class, 'markAsRead'])->name('markAsRead');
+    Route::get('{notification}', [NotificationController::class, 'show'])->name('show');
 });
 
 // ============================================================
