@@ -72,7 +72,7 @@
             <a
                 href="#"
                 data-notification-popover-row
-                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 transition-colors aria-[data-unread=true]:bg-primary-50/30"
+                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 transition-colors data-[unread=true]:bg-primary-50/30"
             >
                 <span data-notification-popover-row-dot class="mt-2 inline-block w-2 h-2 rounded-full bg-primary-600 shrink-0"></span>
                 <div class="min-w-0 flex-1">
