@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * 追加面談購入用の SKU マスタ。受講生が dashboard から購入する都度購入型の面談回数パック。
@@ -57,6 +59,33 @@ class MeetingPack extends Model
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by_user_id');
+    }
+
+    /**
+     * Stripe 追加購入 Feature で追加される Payment との関連。
+     * Payment クラスが未実装の Basic フェーズでは、この relation は呼び出さない。
+     *
+     * @return HasMany<Model, $this>
+     */
+    public function payments(): HasMany
+    {
+        /** @var class-string<Model> $paymentClass */
+        $paymentClass = 'App\\Models\\Payment';
+
+        return $this->hasMany($paymentClass, 'meeting_pack_id');
+    }
+
+    /**
+     * 成功済み購入が存在するかを返す。
+     * Advance の Payment Feature 導入前は購入履歴が存在しないため false とする。
+     */
+    public function hasSuccessfulPurchases(): bool
+    {
+        if (! class_exists('App\\Models\\Payment') || ! Schema::hasTable('payments')) {
+            return false;
+        }
+
+        return $this->payments()->where('status', 'succeeded')->exists();
     }
 
     /**
