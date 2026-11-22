@@ -12,6 +12,8 @@ use App\Models\Meeting;
 use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -80,5 +82,103 @@ class ScheduleCommandChunkTest extends TestCase
             self::COUNT,
             Meeting::query()->where('status', MeetingStatus::Completed->value)->count(),
         );
+    }
+
+    public function test_graduate_expired_users_continues_after_one_failure_and_retries_it(): void
+    {
+        $plan = Plan::factory()->published()->create();
+        $users = User::factory()->inProgress()->withPlan($plan)->count(3)->create([
+            'plan_expires_at' => now()->subDay(),
+        ]);
+        $eventName = $this->throwOnceWhenUpdating(User::class, $users[1]->id);
+
+        try {
+            $this->artisan('users:graduate-expired')->assertExitCode(0);
+        } finally {
+            Event::forget($eventName);
+        }
+
+        $this->assertSame(2, User::query()->where('status', UserStatus::Graduated->value)->count());
+        $this->assertSame(UserStatus::InProgress, $users[1]->refresh()->status);
+
+        $this->artisan('users:graduate-expired')->assertExitCode(0);
+
+        $this->assertSame(3, User::query()->where('status', UserStatus::Graduated->value)->count());
+    }
+
+    public function test_fail_expired_enrollments_continues_after_one_failure_and_retries_it(): void
+    {
+        $enrollments = Enrollment::factory()->learning()->count(3)->create([
+            'exam_date' => now()->subDay()->toDateString(),
+        ]);
+        $eventName = $this->throwOnceWhenUpdating(Enrollment::class, $enrollments[1]->id);
+
+        try {
+            $this->artisan('enrollments:fail-expired')->assertExitCode(0);
+        } finally {
+            Event::forget($eventName);
+        }
+
+        $this->assertSame(2, Enrollment::query()->where('status', EnrollmentStatus::Failed->value)->count());
+        $this->assertSame(EnrollmentStatus::Learning, $enrollments[1]->refresh()->status);
+
+        $this->artisan('enrollments:fail-expired')->assertExitCode(0);
+
+        $this->assertSame(3, Enrollment::query()->where('status', EnrollmentStatus::Failed->value)->count());
+    }
+
+    public function test_auto_complete_meetings_continues_after_one_failure_and_retries_it(): void
+    {
+        $coach = User::factory()->coach()->create();
+        $student = User::factory()->student()->create();
+        $enrollment = Enrollment::factory()->learning()->for($student, 'user')->create();
+        $base = now()->copy()->startOfHour()->subHours(2);
+        $meetings = collect();
+
+        for ($i = 0; $i < 3; $i++) {
+            $meetings->push(
+                Meeting::factory()->reserved()
+                    ->forCoach($coach)
+                    ->forStudent($student)
+                    ->forEnrollment($enrollment)
+                    ->create(['scheduled_at' => $base->copy()->subHours($i)]),
+            );
+        }
+
+        $eventName = $this->throwOnceWhenUpdating(Meeting::class, $meetings[1]->id);
+
+        try {
+            $this->artisan('meetings:auto-complete')->assertExitCode(0);
+        } finally {
+            Event::forget($eventName);
+        }
+
+        $this->assertSame(2, Meeting::query()->where('status', MeetingStatus::Completed->value)->count());
+        $this->assertSame(MeetingStatus::Reserved, $meetings[1]->refresh()->status);
+
+        $this->artisan('meetings:auto-complete')->assertExitCode(0);
+
+        $this->assertSame(3, Meeting::query()->where('status', MeetingStatus::Completed->value)->count());
+    }
+
+    /**
+     * 指定モデルの対象 ID で最初の updating イベントだけ例外を発生させる。
+     *
+     * @param class-string $modelClass
+     */
+    private function throwOnceWhenUpdating(string $modelClass, string $modelId): string
+    {
+        $eventName = "eloquent.updating: {$modelClass}";
+        $hasThrown = false;
+
+        Event::listen($eventName, function ($model) use (&$hasThrown, $modelId): void {
+            if (! $hasThrown && $model->getKey() === $modelId) {
+                $hasThrown = true;
+
+                throw new RuntimeException('T-B-02 failure isolation test.');
+            }
+        });
+
+        return $eventName;
     }
 }
