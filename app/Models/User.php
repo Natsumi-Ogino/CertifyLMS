@@ -105,6 +105,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<EnrollmentNote, $this>
+     */
+    public function authoredEnrollmentNotes(): HasMany
+    {
+        return $this->hasMany(EnrollmentNote::class, 'author_user_id');
+    }
+
+    /**
      * 資格スイッチャー(<x-enrollment-switcher>)に表示する受講中(learning + passed)の受講登録。
      * 資格名表示のため certification を eager load し登録順に並べる。リレーションとして定義することで、
      * 1 リクエスト内でサイドバーとインラインに複数描画されても結果がキャッシュされ再クエリされない。
