@@ -19,10 +19,10 @@ final class BusinessNotificationService
             && in_array($recipient->role, [UserRole::Student, UserRole::Coach], true);
     }
 
-    public function send(User $recipient, BusinessNotification $notification): void
+    public function send(User $recipient, BusinessNotification $notification): ?bool
     {
         if (! $this->canReceive($recipient)) {
-            return;
+            return null;
         }
 
         $recipient->notify($notification->onlyVia(['database']));
@@ -35,6 +35,10 @@ final class BusinessNotificationService
                 'recipient_id' => $recipient->id,
                 'exception' => $exception,
             ]);
+
+            return false;
         }
+
+        return true;
     }
 }
