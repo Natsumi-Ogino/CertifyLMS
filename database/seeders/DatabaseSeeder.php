@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             CertificationSeeder::class,
             InvitationSeeder::class,
             EnrollmentSeeder::class,
+            AnnouncementSeeder::class,
             EnrollmentGoalSeeder::class,
             MentoringSeeder::class,
             EnrollmentNoteSeeder::class,

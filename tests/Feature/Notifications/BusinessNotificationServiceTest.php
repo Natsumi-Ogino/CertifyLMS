@@ -26,8 +26,9 @@ class BusinessNotificationServiceTest extends TestCase
                 && $context['exception'] instanceof RuntimeException
         );
 
-        app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
+        $sent = app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
 
+        $this->assertFalse($sent);
         $this->assertSame(1, $recipient->notifications()->count());
         $this->assertSame('テスト通知', $recipient->notifications()->first()->data['title']);
     }
@@ -36,8 +37,9 @@ class BusinessNotificationServiceTest extends TestCase
     {
         $recipient = User::factory()->student()->graduated()->create();
 
-        app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
+        $sent = app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
 
+        $this->assertNull($sent);
         $this->assertSame(0, $recipient->notifications()->count());
     }
 
@@ -45,8 +47,9 @@ class BusinessNotificationServiceTest extends TestCase
     {
         $recipient = User::factory()->admin()->inProgress()->create();
 
-        app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
+        $sent = app(BusinessNotificationService::class)->send($recipient, new FailingMailNotification);
 
+        $this->assertNull($sent);
         $this->assertSame(0, $recipient->notifications()->count());
     }
 }
