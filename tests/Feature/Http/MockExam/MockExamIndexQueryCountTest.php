@@ -6,6 +6,7 @@ namespace Tests\Feature\Http\MockExam;
 
 use App\Models\Certification;
 use App\Models\MockExam;
+use App\Models\MockExamQuestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,34 @@ use Tests\TestCase;
 class MockExamIndexQueryCountTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_index_eager_loads_related_models_and_counts_questions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $certification = Certification::factory()->published()->create();
+        $creator = User::factory()->admin()->create();
+        $updater = User::factory()->admin()->create();
+        $mockExam = MockExam::factory()
+            ->forCertification($certification)
+            ->create([
+                'created_by_user_id' => $creator->id,
+                'updated_by_user_id' => $updater->id,
+            ]);
+        MockExamQuestion::factory()->count(3)->forMockExam($mockExam)->create();
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.mock-exams.index'))
+            ->assertOk();
+
+        /** @var MockExam|null $listedMockExam */
+        $listedMockExam = $response->viewData('mockExams')->first();
+
+        $this->assertNotNull($listedMockExam);
+        $this->assertTrue($listedMockExam->relationLoaded('certification'));
+        $this->assertTrue($listedMockExam->relationLoaded('createdBy'));
+        $this->assertTrue($listedMockExam->relationLoaded('updatedBy'));
+        $this->assertSame(3, $listedMockExam->mock_exam_questions_count);
+    }
 
     public function test_index_query_count_does_not_grow_with_mock_exam_count(): void
     {
