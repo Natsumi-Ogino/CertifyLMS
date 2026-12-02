@@ -10,6 +10,7 @@ use App\Models\Enrollment;
 use App\Models\User;
 use App\Services\EnrollmentStatusChangeService;
 use App\UseCases\Dashboard\FetchAdminDashboardAction;
+use App\UseCases\Enrollment\DestroyAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,13 @@ use Tests\TestCase;
 class AdminDashboardCacheTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Cache::flush();
+
+        parent::tearDown();
+    }
 
     public function test_admin_kpi_is_served_from_cache_on_second_fetch(): void
     {
@@ -156,5 +164,26 @@ class AdminDashboardCacheTest extends TestCase
             $afterRate,
             '状態遷移後は修了率キャッシュも無効化され、最新の修了率(1/2)が返るはず',
         );
+    }
+
+    public function test_both_caches_are_invalidated_when_enrollment_is_destroyed(): void
+    {
+        // Arrange: 受講中 1 件 + 合格 1 件を集計して両キャッシュを作成する
+        $admin = User::factory()->admin()->inProgress()->create();
+        $cert = Certification::factory()->published()->create();
+        $learning = Enrollment::factory()->for($cert)->learning()->create();
+        Enrollment::factory()->for($cert)->passed()->create();
+        Cache::flush();
+        app(FetchAdminDashboardAction::class)($admin);
+
+        // Act: 受講中の Enrollment を受講解除(SoftDelete)する
+        app(DestroyAction::class)($learning);
+        $after = app(FetchAdminDashboardAction::class)($admin);
+
+        // Assert: 両キャッシュが無効化され、KPI と修了率が最新値に更新される
+        $afterRate = $after->completionRateByCertification->firstWhere('certification_id', $cert->id)['completion_rate'];
+        $this->assertSame(0, $after->kpi['learning_count']);
+        $this->assertSame(1, $after->kpi['passed_count']);
+        $this->assertSame(1.0, $afterRate);
     }
 }

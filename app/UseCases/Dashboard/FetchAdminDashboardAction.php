@@ -6,7 +6,7 @@ namespace App\UseCases\Dashboard;
 
 use App\Http\Controllers\DashboardController;
 use App\Models\User;
-use App\Services\EnrollmentStatsService;
+use App\Services\CachedEnrollmentStatsService;
 use App\UseCases\Dashboard\ViewModels\AdminDashboardViewModel;
 
 /**
@@ -25,7 +25,7 @@ final class FetchAdminDashboardAction
     use HasDashboardSafeFetch;
 
     public function __construct(
-        private readonly EnrollmentStatsService $stats,
+        private readonly CachedEnrollmentStatsService $stats,
     ) {}
 
     public function __invoke(User $admin): AdminDashboardViewModel
