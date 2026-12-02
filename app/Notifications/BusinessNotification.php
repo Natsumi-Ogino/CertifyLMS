@@ -39,6 +39,6 @@ abstract class BusinessNotification extends Notification implements ShouldQueue
     /** @return array<int, int> */
     public function backoff(): array
     {
-        return [10, 60, 300];
+        return [10, 60];
     }
 }

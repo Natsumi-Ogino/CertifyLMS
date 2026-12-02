@@ -16,7 +16,7 @@ class BusinessNotificationQueueTest extends TestCase
 
         $this->assertInstanceOf(ShouldQueue::class, $notification);
         $this->assertSame(3, $notification->tries);
-        $this->assertSame([10, 60, 300], $notification->backoff());
+        $this->assertSame([10, 60], $notification->backoff());
     }
 
     public function test_database_queue_dispatches_after_commit(): void

@@ -27,7 +27,7 @@ class InvitationMail extends Mailable implements ShouldQueue
     /** @return array<int, int> */
     public function backoff(): array
     {
-        return [10, 60, 300];
+        return [10, 60];
     }
 
     public function envelope(): Envelope
