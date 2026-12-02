@@ -7,6 +7,7 @@ namespace App\UseCases\Enrollment;
 use App\Enums\EnrollmentStatus;
 use App\Exceptions\Enrollment\EnrollmentInvalidTransitionException;
 use App\Models\Enrollment;
+use App\Services\CachedEnrollmentStatsService;
 use App\Services\DefaultEnrollmentService;
 use Illuminate\Support\Facades\DB;
 
@@ -20,6 +21,7 @@ final class DestroyAction
 {
     public function __construct(
         private readonly DefaultEnrollmentService $defaultEnrollmentService,
+        private readonly CachedEnrollmentStatsService $cachedStats,
     ) {}
 
     /**
@@ -39,6 +41,7 @@ final class DestroyAction
             $enrollment->delete();
 
             $this->defaultEnrollmentService->resolveAfterStatusChange($user, $enrollment);
+            $this->cachedStats->forgetAdminDashboard();
         });
     }
 }
