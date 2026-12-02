@@ -25,10 +25,10 @@ final class BusinessNotificationService
             return null;
         }
 
-        $recipient->notify($notification->onlyVia(['database']));
+        $recipient->notify($notification->onlyVia(['database'])->afterCommit());
 
         try {
-            $recipient->notify($notification->onlyVia(['mail']));
+            $recipient->notify($notification->onlyVia(['mail'])->afterCommit());
         } catch (Throwable $exception) {
             Log::error('業務通知メールの送信に失敗しました。', [
                 'notification' => $notification::class,
