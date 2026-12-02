@@ -5,17 +5,47 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\Announcement;
 
 use App\Enums\AnnouncementTargetType;
+use App\Jobs\DispatchAnnouncementNotificationsJob;
 use App\Models\Announcement;
 use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class AnnouncementControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_store_queues_one_background_job_instead_of_scanning_recipients_in_request(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->admin()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $students = User::factory()->count(3)->student()->inProgress()->create();
+
+        foreach ($students as $student) {
+            Enrollment::factory()->for($student)->for($certification)->learning()->create();
+        }
+
+        $this->actingAs($admin)->post(route('admin.announcements.store'), [
+            'title' => '非同期配信のお知らせ',
+            'body' => 'リクエストでは配信処理を実行しません。',
+            'target_type' => AnnouncementTargetType::AllStudents->value,
+        ])->assertSessionHas('success', 'お知らせの配信を受け付けました。');
+
+        $announcement = Announcement::query()->sole();
+        Queue::assertPushed(
+            DispatchAnnouncementNotificationsJob::class,
+            fn (DispatchAnnouncementNotificationsJob $job): bool => $job->announcement->is($announcement)
+                && $job->afterCommit,
+        );
+        Queue::assertPushed(DispatchAnnouncementNotificationsJob::class, 1);
+        $this->assertSame(0, $announcement->dispatched_count);
+        $this->assertDatabaseCount('notifications', 0);
+    }
 
     public function test_only_admin_can_access_management_pages(): void
     {

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-abstract class BusinessNotification extends Notification
+abstract class BusinessNotification extends Notification implements ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 3;
 
     /** @var array<int, string> */
     private array $channels = ['database', 'mail'];
@@ -31,5 +34,11 @@ abstract class BusinessNotification extends Notification
         $notification->channels = $channels;
 
         return $notification;
+    }
+
+    /** @return array<int, int> */
+    public function backoff(): array
+    {
+        return [10, 60, 300];
     }
 }

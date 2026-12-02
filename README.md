@@ -84,6 +84,28 @@ Blade / CSS / JS を編集しながら開発する場合は、`build` の代わ�
 
 http://localhost:8000 にアクセスし、下記の[ログインアカウント](#ログインアカウント)でログインできればセットアップ完了です。
 
+### 9. キューワーカーの起動
+
+通知・メールはデータベースキューで非同期送信されます。アプリケーションとは別のターミナルで、次のワーカーを起動したままにしてください。
+
+```bash
+sail artisan queue:work --queue=default --tries=3 --timeout=60
+```
+
+失敗ジョブの確認と再投入には、次のコマンドを使用します。
+
+```bash
+sail artisan queue:failed
+sail artisan queue:retry <ジョブ UUID>
+sail artisan queue:retry all
+```
+
+コードや設定を変更した場合は、ワーカーを再起動してください。
+
+```bash
+sail artisan queue:restart
+```
+
 ## 開発環境 URL
 
 | 用途 | URL |
@@ -141,5 +163,6 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 `.env.example` をコピーするだけで、すべての機能がローカルで動作します（メールは Mailpit に配信されます）。
 
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
+- `QUEUE_CONNECTION` — 通知・メールの非同期処理に使用します。既定の `database` ではキューワーカーの起動が必要です
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。

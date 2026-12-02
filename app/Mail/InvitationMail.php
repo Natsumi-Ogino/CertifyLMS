@@ -7,16 +7,28 @@ namespace App\Mail;
 use App\Models\Invitation;
 use App\Services\InvitationTokenService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-class InvitationMail extends Mailable
+class InvitationMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public Invitation $invitation) {}
+    public int $tries = 3;
+
+    public function __construct(public Invitation $invitation)
+    {
+        $this->afterCommit();
+    }
+
+    /** @return array<int, int> */
+    public function backoff(): array
+    {
+        return [10, 60, 300];
+    }
 
     public function envelope(): Envelope
     {

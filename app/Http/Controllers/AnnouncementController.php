@@ -33,17 +33,10 @@ class AnnouncementController extends Controller
 
     public function store(StoreRequest $request, StoreAction $action): RedirectResponse
     {
-        $result = $action($request->user(), $request->validated());
-        $redirect = redirect()->route('admin.announcements.show', $result->announcement);
+        $announcement = $action($request->user(), $request->validated());
+        $redirect = redirect()->route('admin.announcements.show', $announcement);
 
-        if ($result->hasFailures) {
-            return $redirect->with(
-                'error',
-                '一部の配信に失敗しました。配信履歴とログを確認し、必要に応じて新規配信してください。',
-            );
-        }
-
-        return $redirect->with('success', 'お知らせを配信しました。');
+        return $redirect->with('success', 'お知らせの配信を受け付けました。');
     }
 
     public function show(Announcement $announcement, ShowAction $action): View
