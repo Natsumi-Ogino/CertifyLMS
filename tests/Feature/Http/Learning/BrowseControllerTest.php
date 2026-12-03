@@ -12,6 +12,7 @@ use App\Models\Enrollment;
 use App\Models\LearningSession;
 use App\Models\Part;
 use App\Models\Section;
+use App\Models\SectionProgress;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -77,6 +78,24 @@ class BrowseControllerTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_show_enrollment_exposes_unchanged_progress_summary(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($student)->for($certification)->learning()->create();
+        $part = Part::factory()->forCertification($certification)->published()->create();
+        $chapter = Chapter::factory()->forPart($part)->published()->create();
+        $sections = Section::factory()->count(2)->forChapter($chapter)->published()->create();
+        SectionProgress::factory()->forEnrollment($enrollment)->forSection($sections[0])->create();
+
+        $this->actingAs($student)
+            ->get(route('learning.enrollments.show', $enrollment))
+            ->assertOk()
+            ->assertViewHas('progress', fn ($progress): bool => $progress->sectionsTotal === 2
+                && $progress->sectionsCompleted === 1
+                && $progress->overallCompletionRatio === 0.5);
+    }
+
     public function test_show_part_allows_passed_enrollment(): void
     {
         [$student, $certification] = $this->buildStudentAndCertification(EnrollmentStatus::Passed);
@@ -85,6 +104,21 @@ class BrowseControllerTest extends TestCase
         $response = $this->actingAs($student)->get(route('learning.parts.show', $part));
 
         $response->assertOk();
+    }
+
+    public function test_show_part_exposes_unchanged_completed_section_counts_by_chapter(): void
+    {
+        [$student, $certification] = $this->buildStudentAndCertification();
+        $enrollment = $student->enrollments()->where('certification_id', $certification->id)->sole();
+        $part = Part::factory()->forCertification($certification)->published()->create();
+        $chapter = Chapter::factory()->forPart($part)->published()->create();
+        $sections = Section::factory()->count(2)->forChapter($chapter)->published()->create();
+        SectionProgress::factory()->forEnrollment($enrollment)->forSection($sections[0])->create();
+
+        $this->actingAs($student)
+            ->get(route('learning.parts.show', $part))
+            ->assertOk()
+            ->assertViewHas('completedByChapter', fn (array $counts): bool => $counts === [$chapter->id => 1]);
     }
 
     public function test_show_part_forbidden_for_non_enrolled_student(): void

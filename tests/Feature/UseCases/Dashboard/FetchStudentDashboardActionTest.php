@@ -51,6 +51,21 @@ class FetchStudentDashboardActionTest extends TestCase
         $this->assertSame('B', $vm->passedEnrollments->first()->certification->name);
     }
 
+    public function test_enrollment_card_keeps_section_progress_ratio(): void
+    {
+        $student = $this->makeStudentWithPlan();
+        $certification = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($student)->for($certification)->learning()->create();
+        $part = Part::factory()->forCertification($certification)->published()->create();
+        $chapter = Chapter::factory()->forPart($part)->published()->create();
+        $sections = Section::factory()->count(2)->forChapter($chapter)->published()->create();
+        SectionProgress::factory()->forEnrollment($enrollment)->forSection($sections[0])->create();
+
+        $viewModel = app(FetchStudentDashboardAction::class)($student);
+
+        $this->assertSame(0.5, $viewModel->enrollmentCards->sole()->progressRatio);
+    }
+
     public function test_plan_info_panel_contains_remaining_meetings_and_published_quota_plans(): void
     {
         $student = $this->makeStudentWithPlan(maxMeetings: 5);
