@@ -6,9 +6,13 @@ namespace Tests\Feature\Http\Enrollment;
 
 use App\Enums\EnrollmentStatus;
 use App\Models\Certification;
+use App\Models\Chapter;
 use App\Models\Enrollment;
 use App\Models\MockExam;
 use App\Models\MockExamSession;
+use App\Models\Part;
+use App\Models\Section;
+use App\Models\SectionProgress;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -73,6 +77,24 @@ class EnrollmentControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertViewIs('enrollment.show');
+    }
+
+    public function test_show_exposes_unchanged_progress_summary_to_admin(): void
+    {
+        $admin = User::factory()->admin()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($certification)->learning()->create();
+        $part = Part::factory()->forCertification($certification)->published()->create();
+        $chapter = Chapter::factory()->forPart($part)->published()->create();
+        $sections = Section::factory()->count(2)->forChapter($chapter)->published()->create();
+        SectionProgress::factory()->forEnrollment($enrollment)->forSection($sections[0])->create();
+
+        $this->actingAs($admin)
+            ->get(route('enrollments.show', $enrollment))
+            ->assertOk()
+            ->assertViewHas('progress', fn ($progress): bool => $progress->sectionsTotal === 2
+                && $progress->sectionsCompleted === 1
+                && $progress->overallCompletionRatio === 0.5);
     }
 
     public function test_show_forbids_other_student(): void
