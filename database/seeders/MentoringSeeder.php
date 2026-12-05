@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\CoachAvailability;
 use App\Models\Enrollment;
+use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
 use App\Models\MeetingMemo;
 use App\Models\MeetingQuotaTransaction;
@@ -35,10 +36,36 @@ final class MentoringSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->seedGoogleCalendarConnections();
         $this->seedCoachAvailabilities();
         $this->seedFixedStudentMeetings();
         $this->seedNoQuotaStudentMeetings();
         $this->seedDemoMeetings();
+    }
+
+    /**
+     * Google カレンダー連携状態の表示・解除を確認するため、固定コーチ 1 名だけを連携済みにする。
+     * 実在する OAuth 認証情報は使用せず、外部 API では利用できないデモ専用値を保存する。
+     * coach2 は未連携のまま残し、連携有無の両方を確認できる状態にする。
+     */
+    private function seedGoogleCalendarConnections(): void
+    {
+        $connectedCoach = User::query()->where('email', 'coach@certify-lms.test')->first();
+
+        if ($connectedCoach === null) {
+            return;
+        }
+
+        GoogleCalendarCredential::query()->updateOrCreate(
+            ['user_id' => $connectedCoach->id],
+            [
+                'access_token' => 'local-demo-access-token-not-for-google-api',
+                'refresh_token' => 'local-demo-refresh-token-not-for-google-api',
+                'token_expires_at' => now()->addYear(),
+                'calendar_id' => 'primary',
+                'connected_at' => now(),
+            ],
+        );
     }
 
     /**

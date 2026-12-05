@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Contracts\GoogleCalendarGatewayContract;
+use App\Services\GoogleCalendar\GoogleCalendarGateway;
 use App\View\Composers\EnrollmentSwitcherComposer;
 use App\View\Composers\NotificationBadgeComposer;
 use App\View\Composers\SectionPageMetaComposer;
@@ -15,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(GoogleCalendarGatewayContract::class, GoogleCalendarGateway::class);
     }
 
     public function boot(): void

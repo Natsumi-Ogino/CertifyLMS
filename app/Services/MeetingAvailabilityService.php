@@ -9,7 +9,9 @@ use App\Exceptions\Mentoring\MeetingOutOfAvailabilityException;
 use App\Models\Certification;
 use App\Models\CoachAvailability;
 use App\Models\Meeting;
+use App\Models\User;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -21,6 +23,8 @@ use Illuminate\Support\Collection;
  */
 final class MeetingAvailabilityService
 {
+    public function __construct(private readonly GoogleCalendarService $googleCalendar) {}
+
     /**
      * 指定 Certification の担当コーチ集合について、指定日 1 日分の 60 分単位空きスロットを返す。
      *
@@ -34,7 +38,7 @@ final class MeetingAvailabilityService
         $dayEnd = $date->copy()->endOfDay();
         $dayOfWeek = $date->dayOfWeek;
 
-        $coaches = $certification->coaches()->get();
+        $coaches = $certification->coaches()->with('googleCredential')->get();
         if ($coaches->isEmpty()) {
             return collect();
         }
@@ -58,6 +62,14 @@ final class MeetingAvailabilityService
             ->groupBy('coach_id')
             ->map(fn ($rows) => $rows->map(fn (Meeting $m) => $m->scheduled_at->format('H:i'))->all());
 
+        $busyByCoach = $coaches->mapWithKeys(fn (User $coach): array => [
+            $coach->id => $this->googleCalendar->busyIntervalsFor(
+                $coach,
+                $dayStart,
+                $dayStart->copy()->addDay(),
+            ),
+        ]);
+
         /** @var array<string, int> $slotCounts スロット開始時刻(H:i) → available coach 数 */
         $slotCounts = [];
 
@@ -69,8 +81,10 @@ final class MeetingAvailabilityService
                 $slotKey = $slot->format('H:i');
                 $coachId = $availability->coach_id;
                 $booked = $bookedByCoach[$coachId] ?? [];
+                $busyIntervals = $busyByCoach[$coachId] ?? [];
 
-                if (! in_array($slotKey, $booked, true)) {
+                if (! in_array($slotKey, $booked, true)
+                    && ! $this->overlapsBusyInterval($slot, $slot->copy()->addHour(), $busyIntervals)) {
                     $slotCounts[$slotKey] = ($slotCounts[$slotKey] ?? 0) + 1;
                 }
 
@@ -95,18 +109,82 @@ final class MeetingAvailabilityService
      * 指定 scheduled_at が certification 担当コーチ集合の有効枠内かを検証する。
      * 枠外なら MeetingOutOfAvailabilityException を throw する。
      *
+     * @return Collection<int, User>
+     *
      * @throws MeetingOutOfAvailabilityException
      */
-    public function validateSlot(Certification $certification, Carbon $scheduledAt): void
+    public function validateSlot(Certification $certification, Carbon $scheduledAt): Collection
     {
-        $slots = $this->slotsForCertification($certification, $scheduledAt->copy()->startOfDay());
+        $candidates = $certification->coaches()
+            ->with([
+                'googleCredential',
+                'coachAvailabilities' => function ($query) use ($scheduledAt): void {
+                    $query->where('day_of_week', $scheduledAt->dayOfWeek)
+                        ->where('is_active', true);
+                },
+            ])
+            ->whereHas('coachAvailabilities', function ($query) use ($scheduledAt): void {
+                $time = $scheduledAt->format('H:i:s');
+                $query->where('day_of_week', $scheduledAt->dayOfWeek)
+                    ->where('is_active', true)
+                    ->where('start_time', '<=', $time)
+                    ->where('end_time', '>', $time);
+            })
+            ->whereDoesntHave('meetingsAsCoach', function ($query) use ($scheduledAt): void {
+                $query->where('scheduled_at', $scheduledAt)
+                    ->whereIn('status', [MeetingStatus::Reserved->value, MeetingStatus::Completed->value]);
+            })
+            ->get()
+            ->filter(fn (User $coach): bool => $coach->coachAvailabilities->contains(
+                fn (CoachAvailability $availability): bool => $this->availabilityContainsSlot(
+                    $availability,
+                    $scheduledAt,
+                ),
+            ))
+            ->reject(function (User $coach) use ($scheduledAt): bool {
+                $busyIntervals = $this->googleCalendar->busyIntervalsFor(
+                    $coach,
+                    $scheduledAt,
+                    $scheduledAt->copy()->addHour(),
+                );
 
-        $matched = $slots->contains(
-            fn (array $slot) => $slot['slot_start']->equalTo($scheduledAt) && $slot['available_coach_count'] > 0,
-        );
+                return $this->overlapsBusyInterval(
+                    $scheduledAt,
+                    $scheduledAt->copy()->addHour(),
+                    $busyIntervals,
+                );
+            })
+            ->values();
 
-        if (! $matched) {
+        if ($candidates->isEmpty()) {
             throw new MeetingOutOfAvailabilityException;
         }
+
+        return $candidates;
+    }
+
+    private function availabilityContainsSlot(CoachAvailability $availability, Carbon $scheduledAt): bool
+    {
+        $availabilityStart = Carbon::parse($scheduledAt->format('Y-m-d').' '.$availability->start_time);
+        $availabilityEnd = Carbon::parse($scheduledAt->format('Y-m-d').' '.$availability->end_time);
+        $minutesFromStart = $availabilityStart->diffInMinutes($scheduledAt, false);
+
+        return $minutesFromStart >= 0
+            && $minutesFromStart % 60 === 0
+            && $scheduledAt->copy()->addHour()->lessThanOrEqualTo($availabilityEnd);
+    }
+
+    /**
+     * @param array<int, array{start: CarbonInterface, end: CarbonInterface}> $busyIntervals
+     */
+    private function overlapsBusyInterval(Carbon $slotStart, Carbon $slotEnd, array $busyIntervals): bool
+    {
+        foreach ($busyIntervals as $busy) {
+            if ($slotStart->lt($busy['end']) && $slotEnd->gt($busy['start'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

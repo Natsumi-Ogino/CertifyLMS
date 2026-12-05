@@ -7,19 +7,17 @@ namespace App\UseCases\Meeting;
 use App\Enums\MeetingStatus;
 use App\Exceptions\MeetingQuota\InsufficientMeetingQuotaException;
 use App\Exceptions\Mentoring\MeetingNoAvailableCoachException;
-use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\Meeting;
-use App\Models\User;
 use App\Notifications\MeetingReservedNotification;
 use App\Services\BusinessNotificationService;
 use App\Services\CoachMeetingLoadService;
+use App\Services\GoogleCalendarService;
 use App\Services\MeetingAvailabilityService;
 use App\Services\MeetingQuotaService;
 use App\UseCases\MeetingQuota\ConsumeQuotaAction;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class StoreAction
@@ -30,6 +28,7 @@ final class StoreAction
         private readonly MeetingQuotaService $quota,
         private readonly ConsumeQuotaAction $consumeQuota,
         private readonly BusinessNotificationService $notifications,
+        private readonly GoogleCalendarService $googleCalendar,
     ) {}
 
     /**
@@ -40,16 +39,17 @@ final class StoreAction
         $scheduledAt = Carbon::parse($validated['scheduled_at']);
         $student = $enrollment->user;
 
-        return DB::transaction(function () use ($enrollment, $student, $scheduledAt, $validated) {
+        if ($this->quota->remaining($student) < 1) {
+            throw new InsufficientMeetingQuotaException;
+        }
+
+        // 外部 API 呼び出しを DB トランザクション外で完了させ、ロック保持時間を延ばさない。
+        $candidates = $this->availability->validateSlot($enrollment->certification, $scheduledAt);
+
+        $meeting = DB::transaction(function () use ($enrollment, $student, $scheduledAt, $validated, $candidates) {
+            // 候補取得後に残数が変わる競合へ備えて、更新直前にも再確認する。
             if ($this->quota->remaining($student) < 1) {
                 throw new InsufficientMeetingQuotaException;
-            }
-
-            $this->availability->validateSlot($enrollment->certification, $scheduledAt);
-
-            $candidates = $this->findAvailableCoaches($enrollment->certification, $scheduledAt);
-            if ($candidates->isEmpty()) {
-                throw new MeetingNoAvailableCoachException;
             }
 
             $coach = $this->coachLoad->leastLoadedCoach($candidates);
@@ -76,26 +76,9 @@ final class StoreAction
 
             return $meeting;
         });
-    }
 
-    /**
-     * @return Collection<int, User>
-     */
-    private function findAvailableCoaches(Certification $certification, Carbon $scheduledAt): Collection
-    {
-        $time = $scheduledAt->format('H:i:s');
+        $this->googleCalendar->syncCreatedMeeting($meeting);
 
-        return $certification->coaches()
-            ->whereHas('coachAvailabilities', function ($query) use ($scheduledAt, $time) {
-                $query->where('day_of_week', $scheduledAt->dayOfWeek)
-                    ->where('is_active', true)
-                    ->where('start_time', '<=', $time)
-                    ->where('end_time', '>', $time);
-            })
-            ->whereDoesntHave('meetingsAsCoach', function ($query) use ($scheduledAt) {
-                $query->where('scheduled_at', $scheduledAt)
-                    ->whereIn('status', [MeetingStatus::Reserved->value, MeetingStatus::Completed->value]);
-            })
-            ->get();
+        return $meeting;
     }
 }

@@ -164,5 +164,18 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
 - `QUEUE_CONNECTION` — 通知・メールの非同期処理に使用します。既定の `database` ではキューワーカーの起動が必要です
+- `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` — Google Cloud で作成したウェブアプリケーション用 OAuth クライアントの認証情報です
+- `GOOGLE_CALENDAR_REDIRECT_URI` — Google Cloud の承認済みリダイレクト URI と完全一致させます。ローカル環境では `http://localhost:8000/settings/google-calendar/callback` を指定します
+
+### Google Calendar OAuth の設定
+
+1. Google Cloud Console で Google Calendar API を有効にします。
+2. OAuth 同意画面を設定し、ウェブアプリケーション用 OAuth クライアントを作成します。
+3. 承認済みリダイレクト URI に `http://localhost:8000/settings/google-calendar/callback` を登録します。
+4. 発行された Client ID と Client Secret をローカルの `.env` に設定します。
+
+初期データでは `coach@certify-lms.test` を連携済み表示、`coach2@certify-lms.test` を未連携表示として確認できます。前者に保存される値は画面確認専用のダミーであり Google API では利用できないため、実際の連携動作を確認するときは一度解除してから自分の Google アカウントで OAuth 連携してください。
+
+OAuth の Client Secret、アクセストークン、リフレッシュトークンは Git へコミットしないでください。本チケットではトークンの暗号化保存を対象外としていますが、本番環境では KMS や暗号化カラム等を利用して保存時暗号化を行ってください。
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。

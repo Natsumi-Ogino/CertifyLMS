@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Http\SettingsProfile\Availability;
 
 use App\Models\CoachAvailability;
+use App\Models\GoogleCalendarCredential;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -65,6 +66,21 @@ class IndexTest extends TestCase
         // Assert
         $response->assertOk();
         $this->assertSame(0, $response->viewData('availabilities')->count());
+    }
+
+    public function test_page_shows_google_calendar_connection_state_for_the_coach(): void
+    {
+        $coach = User::factory()->coach()->create();
+        GoogleCalendarCredential::factory()->forCoach($coach)->create([
+            'calendar_id' => 'primary',
+        ]);
+
+        $this->actingAs($coach)
+            ->get(route('settings.availability.index'))
+            ->assertOk()
+            ->assertSee('Googleカレンダー連携')
+            ->assertSee('連携中')
+            ->assertSee('primary');
     }
 
     public function test_student_is_forbidden_on_availability_endpoint(): void
