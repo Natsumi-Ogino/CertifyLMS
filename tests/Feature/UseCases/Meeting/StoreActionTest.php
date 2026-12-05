@@ -10,8 +10,10 @@ use App\Exceptions\Mentoring\MeetingNoAvailableCoachException;
 use App\Models\Certification;
 use App\Models\CoachAvailability;
 use App\Models\Enrollment;
+use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\Contracts\GoogleCalendarGatewayContract;
 use App\UseCases\Meeting\StoreAction;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +21,7 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -107,6 +110,52 @@ class StoreActionTest extends TestCase
                 'amount' => -1,
             ]);
         }
+    }
+
+    public function test_connected_coach_receives_google_event_after_reservation_commits(): void
+    {
+        [, $coach, $enrollment, $scheduledAt] = $this->buildReservableScenario();
+        $credential = GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('busyIntervals')->once()->andReturn([]);
+        $gateway->shouldReceive('createMeetingEvent')
+            ->once()
+            ->with(
+                Mockery::on(fn (GoogleCalendarCredential $candidate): bool => $candidate->is($credential)),
+                Mockery::type(Meeting::class),
+            )
+            ->andReturn('google-event-id');
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $meeting = app(StoreAction::class)($enrollment, [
+            'scheduled_at' => $scheduledAt->toDateTimeString(),
+            'topic' => 'Google連携テスト',
+        ]);
+
+        $this->assertSame('google-event-id', $meeting->fresh()->google_calendar_event_id);
+    }
+
+    public function test_google_event_failure_does_not_roll_back_reservation_or_quota(): void
+    {
+        [$student, $coach, $enrollment, $scheduledAt] = $this->buildReservableScenario();
+        GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('busyIntervals')->once()->andReturn([]);
+        $gateway->shouldReceive('createMeetingEvent')->once()->andThrow(new RuntimeException('failure'));
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $meeting = app(StoreAction::class)($enrollment, [
+            'scheduled_at' => $scheduledAt->toDateTimeString(),
+            'topic' => 'Google失敗時テスト',
+        ]);
+
+        $this->assertSame(MeetingStatus::Reserved, $meeting->fresh()->status);
+        $this->assertNull($meeting->fresh()->google_calendar_event_id);
+        $this->assertDatabaseHas('meeting_quota_transactions', [
+            'user_id' => $student->id,
+            'related_meeting_id' => $meeting->id,
+            'amount' => -1,
+        ]);
     }
 
     /**

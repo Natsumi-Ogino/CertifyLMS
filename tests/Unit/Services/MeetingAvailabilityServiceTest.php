@@ -7,12 +7,17 @@ namespace Tests\Unit\Services;
 use App\Exceptions\Mentoring\MeetingOutOfAvailabilityException;
 use App\Models\Certification;
 use App\Models\CoachAvailability;
+use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\Contracts\GoogleCalendarGatewayContract;
 use App\Services\MeetingAvailabilityService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 class MeetingAvailabilityServiceTest extends TestCase
@@ -98,6 +103,83 @@ class MeetingAvailabilityServiceTest extends TestCase
         $this->assertSame(2, $slots->first()['available_coach_count']);
     }
 
+    public function test_excludes_google_busy_time_for_connected_coach(): void
+    {
+        $certification = Certification::factory()->published()->create();
+        $coach = User::factory()->coach()->create();
+        $credential = GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $this->attachCoach($certification, $coach);
+        CoachAvailability::factory()->forCoach($coach)->onDay(1)->timeRange('09:00:00', '12:00:00')->create();
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('busyIntervals')
+            ->once()
+            ->withArgs(fn (GoogleCalendarCredential $candidate): bool => $candidate->is($credential))
+            ->andReturn([[
+                'start' => CarbonImmutable::parse('2026-06-01 10:00:00'),
+                'end' => CarbonImmutable::parse('2026-06-01 11:00:00'),
+            ]]);
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $slots = app(MeetingAvailabilityService::class)->slotsForCertification(
+            $certification,
+            Carbon::parse('2026-06-01'),
+        );
+
+        $this->assertSame(
+            ['09:00', '11:00'],
+            $slots->pluck('slot_start')->map->format('H:i')->all(),
+        );
+    }
+
+    public function test_google_failure_falls_back_to_existing_availability(): void
+    {
+        $certification = Certification::factory()->published()->create();
+        $coach = User::factory()->coach()->create();
+        GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $this->attachCoach($certification, $coach);
+        CoachAvailability::factory()->forCoach($coach)->onDay(1)->timeRange('09:00:00', '10:00:00')->create();
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('busyIntervals')->once()->andThrow(new RuntimeException('failure'));
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $slots = app(MeetingAvailabilityService::class)->slotsForCertification(
+            $certification,
+            Carbon::parse('2026-06-01'),
+        );
+
+        $this->assertCount(1, $slots);
+        $this->assertSame('09:00', $slots->first()['slot_start']->format('H:i'));
+    }
+
+    public function test_validate_slot_returns_only_coaches_without_google_conflict(): void
+    {
+        $certification = Certification::factory()->published()->create();
+        $busyCoach = User::factory()->coach()->create();
+        $freeCoach = User::factory()->coach()->create();
+        $credential = GoogleCalendarCredential::factory()->forCoach($busyCoach)->create();
+        $this->attachCoach($certification, $busyCoach);
+        $this->attachCoach($certification, $freeCoach);
+        foreach ([$busyCoach, $freeCoach] as $coach) {
+            CoachAvailability::factory()->forCoach($coach)->onDay(1)->timeRange('09:00:00', '12:00:00')->create();
+        }
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('busyIntervals')
+            ->once()
+            ->withArgs(fn (GoogleCalendarCredential $candidate): bool => $candidate->is($credential))
+            ->andReturn([[
+                'start' => CarbonImmutable::parse('2026-06-01 09:30:00'),
+                'end' => CarbonImmutable::parse('2026-06-01 10:30:00'),
+            ]]);
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $candidates = app(MeetingAvailabilityService::class)->validateSlot(
+            $certification,
+            Carbon::parse('2026-06-01 10:00:00'),
+        );
+
+        $this->assertSame([$freeCoach->id], $candidates->pluck('id')->all());
+    }
+
     public function test_validate_slot_throws_when_outside_availability(): void
     {
         $certification = Certification::factory()->published()->create();
@@ -121,5 +203,20 @@ class MeetingAvailabilityServiceTest extends TestCase
         // 例外が起きないことを確認
         app(MeetingAvailabilityService::class)->validateSlot($certification, Carbon::parse('2026-06-01 09:00:00'));
         $this->addToAssertionCount(1);
+    }
+
+    public function test_validate_slot_rejects_time_not_aligned_to_existing_60_minute_grid(): void
+    {
+        $certification = Certification::factory()->published()->create();
+        $coach = User::factory()->coach()->create();
+        $this->attachCoach($certification, $coach);
+        CoachAvailability::factory()->forCoach($coach)->onDay(1)->timeRange('09:30:00', '12:30:00')->create();
+
+        $this->expectException(MeetingOutOfAvailabilityException::class);
+
+        app(MeetingAvailabilityService::class)->validateSlot(
+            $certification,
+            Carbon::parse('2026-06-01 10:00:00'),
+        );
     }
 }

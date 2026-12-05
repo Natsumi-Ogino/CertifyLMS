@@ -8,14 +8,17 @@ use App\Enums\MeetingQuotaTransactionType;
 use App\Enums\MeetingStatus;
 use App\Exceptions\Mentoring\MeetingAlreadyStartedException;
 use App\Exceptions\Mentoring\MeetingStatusTransitionException;
+use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
 use App\Models\MeetingQuotaTransaction;
 use App\Models\User;
+use App\Services\Contracts\GoogleCalendarGatewayContract;
 use App\UseCases\Meeting\CancelAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -106,5 +109,52 @@ class CancelActionTest extends TestCase
                 'type' => MeetingQuotaTransactionType::Refunded->value,
             ]);
         }
+    }
+
+    public function test_cancel_deletes_google_event_after_database_commit(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $coach = User::factory()->coach()->inProgress()->create();
+        $credential = GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
+            'scheduled_at' => now()->addDay()->startOfHour(),
+            'google_calendar_event_id' => 'google-event-id',
+        ]);
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('deleteMeetingEvent')
+            ->once()
+            ->with(
+                Mockery::on(fn (GoogleCalendarCredential $candidate): bool => $candidate->is($credential)),
+                'google-event-id',
+            );
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $result = app(CancelAction::class)($meeting, $student);
+
+        $this->assertSame(MeetingStatus::Canceled, $result->status);
+    }
+
+    public function test_google_delete_failure_does_not_roll_back_cancellation_or_refund(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $coach = User::factory()->coach()->inProgress()->create();
+        GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $meeting = Meeting::factory()->reserved()->forCoach($coach)->forStudent($student)->create([
+            'scheduled_at' => now()->addDay()->startOfHour(),
+            'google_calendar_event_id' => 'google-event-id',
+        ]);
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('deleteMeetingEvent')->once()->andThrow(new RuntimeException('failure'));
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        $result = app(CancelAction::class)($meeting, $student);
+
+        $this->assertSame(MeetingStatus::Canceled, $result->status);
+        $this->assertDatabaseHas('meeting_quota_transactions', [
+            'user_id' => $student->id,
+            'related_meeting_id' => $meeting->id,
+            'type' => MeetingQuotaTransactionType::Refunded->value,
+            'amount' => 1,
+        ]);
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Meeting;
 use App\Models\User;
 use App\Notifications\MeetingCanceledNotification;
 use App\Services\BusinessNotificationService;
+use App\Services\GoogleCalendarService;
 use App\UseCases\MeetingQuota\RefundQuotaAction;
 use Illuminate\Support\Facades\DB;
 
@@ -19,11 +20,12 @@ final class CancelAction
     public function __construct(
         private readonly RefundQuotaAction $refundQuota,
         private readonly BusinessNotificationService $notifications,
+        private readonly GoogleCalendarService $googleCalendar,
     ) {}
 
     public function __invoke(Meeting $meeting, User $actor): Meeting
     {
-        return DB::transaction(function () use ($meeting, $actor) {
+        $canceled = DB::transaction(function () use ($meeting, $actor) {
             $locked = Meeting::query()->whereKey($meeting->id)->lockForUpdate()->first();
             if ($locked === null || $locked->status !== MeetingStatus::Reserved) {
                 throw MeetingStatusTransitionException::forCancel();
@@ -49,5 +51,9 @@ final class CancelAction
 
             return $locked->fresh(['student', 'coach']);
         });
+
+        $this->googleCalendar->syncCanceledMeeting($canceled);
+
+        return $canceled;
     }
 }
