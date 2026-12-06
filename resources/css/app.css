@@ -98,6 +98,37 @@
     }
 }
 
+/* AI回答は通常の記事より短い往復で読むため、Typography標準の広い余白を会話向けに調整する。 */
+.ai-chat-markdown > :first-child {
+    margin-top: 0;
+}
+
+.ai-chat-markdown > :last-child {
+    margin-bottom: 0;
+}
+
+.ai-chat-markdown :where(p, ul, ol, blockquote, pre, table) {
+    margin-top: 0.6em;
+    margin-bottom: 0.6em;
+}
+
+.ai-chat-markdown :where(h1, h2, h3, h4, h5, h6) {
+    margin-top: 1em;
+    margin-bottom: 0.45em;
+    line-height: 1.45;
+}
+
+.ai-chat-markdown :where(hr) {
+    margin-top: 1em;
+    margin-bottom: 1em;
+    border-color: var(--border-subtle);
+}
+
+.ai-chat-markdown :where(li) {
+    margin-top: 0.2em;
+    margin-bottom: 0.2em;
+}
+
 /* =========================================================================
    学習カレンダー 草グリッド (GitHub 風ヒートマップ)
    JS (resources/js/dashboard/learning-calendar.js) が #lc-grass に動的描画する。

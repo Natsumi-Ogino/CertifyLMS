@@ -21,7 +21,6 @@
             $history30days[] = $h;
         }
     }
-    $model = (string) config('ai-chat.gemini.model', 'gemini-2.5-flash');
 @endphp
 
 @section('content')
@@ -98,7 +97,6 @@
                     </div>
                     <div class="flex items-center gap-2 mt-1 flex-wrap">
                         @include('ai-chat._partials.context-badges')
-                        <span class="text-[10px] text-ink-500 font-mono">{{ $model }}</span>
                     </div>
                 </div>
 
@@ -118,6 +116,12 @@
                     </form>
                 </div>
             </header>
+
+            @unless ($aiChatAvailable)
+                <div class="px-6 py-3 bg-warning-50 border-b border-warning-200 text-sm text-warning-900" role="alert">
+                    Gemini APIキーが未設定のため、AI相談は現在利用できません。過去の相談履歴は引き続き確認できます。
+                </div>
+            @endunless
 
             {{-- Messages --}}
             <div class="flex-1 overflow-y-auto px-8 pt-6 pb-3" data-message-scroller>

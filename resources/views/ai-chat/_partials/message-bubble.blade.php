@@ -22,7 +22,7 @@
     @else
         <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-secondary-600 text-white flex-shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true">
-                <path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
+                <path transform="translate(3 0)" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
             </svg>
         </span>
     @endif
@@ -72,12 +72,6 @@
                 {{ $message->updated_at?->format('H:i') }} · エラー
             @elseif (! $isMe && $message->status === \App\Enums\AiChatMessageStatus::Completed)
                 {{ $message->created_at?->format('H:i') }}
-                @if ($message->response_time_ms)
-                    · {{ number_format($message->response_time_ms / 1000, 1) }} s
-                @endif
-                @if ($message->output_tokens)
-                    · {{ number_format($message->output_tokens) }} tokens
-                @endif
             @else
                 {{ $message->created_at?->format('H:i') }}
             @endif

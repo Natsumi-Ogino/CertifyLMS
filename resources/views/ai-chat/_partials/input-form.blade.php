@@ -19,10 +19,12 @@
             maxlength="2000"
             placeholder="AI に質問してみよう..."
             data-ai-chat-textarea
+            @disabled(! ($aiChatAvailable ?? true))
             class="flex-1 bg-transparent border-0 outline-none resize-none text-sm leading-relaxed text-ink-900 placeholder:text-ink-400 py-2 max-h-[140px] min-h-[24px]"
             aria-label="AI への質問入力"></textarea>
         <button type="submit"
             data-ai-chat-submit
+            @disabled(! ($aiChatAvailable ?? true))
             aria-label="送信"
             class="w-[38px] h-[38px] rounded-xl bg-secondary-600 hover:bg-secondary-700 text-white inline-flex items-center justify-center transition shadow-md self-end disabled:opacity-50 disabled:cursor-not-allowed">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="w-4 h-4" aria-hidden="true">

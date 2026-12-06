@@ -18,6 +18,6 @@
     </x-slot:body>
     <x-slot:footer>
         <x-button variant="ghost" data-modal-close="new-ai-chat-modal">キャンセル</x-button>
-        <x-button variant="primary" type="submit" form="new-ai-chat-form">開始する</x-button>
+        <x-button variant="primary" type="submit" form="new-ai-chat-form" :disabled="! ($aiChatAvailable ?? true)">開始する</x-button>
     </x-slot:footer>
 </x-modal>

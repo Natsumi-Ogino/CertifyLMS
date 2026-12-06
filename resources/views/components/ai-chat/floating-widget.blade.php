@@ -11,7 +11,7 @@
 ])
 
 @php
-    $model = (string) config('ai-chat.gemini.model', 'gemini-2.5-flash');
+    $aiChatAvailable = trim((string) config('ai-chat.gemini.api_key')) !== '';
 
     if ($sectionId && $sectionTitle) {
         $ctxLabel = '📚 '.$sectionTitle;
@@ -32,6 +32,7 @@
     data-section-id="{{ $sectionId }}"
     data-section-title="{{ $sectionTitle }}"
     data-certification-name="{{ $certificationName }}"
+    data-ai-chat-available="{{ $aiChatAvailable ? '1' : '0' }}"
     data-store-url="{{ route('ai-chat.conversations.store') }}"
     data-fullscreen-base-url="{{ url('/ai-chat/conversations') }}">
 
@@ -59,7 +60,7 @@
         <div class="flex items-center gap-2.5 px-4 py-3.5 bg-gradient-tropic text-ink-900">
             <div class="w-9 h-9 rounded-xl bg-white/60 text-secondary-700 inline-flex items-center justify-center flex-shrink-0">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="w-4.5 h-4.5" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
+                    <path transform="translate(3 0)" stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
                 </svg>
             </div>
             <div>
@@ -102,8 +103,13 @@
             <span data-ai-chat-context class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border {{ $ctxClass }} font-semibold">
                 {{ $ctxLabel }}
             </span>
-            <span class="ml-auto text-[10px] text-ink-500 font-mono">{{ $model }}</span>
         </div>
+
+        @unless ($aiChatAvailable)
+            <div class="px-4 py-2.5 bg-warning-50 border-b border-warning-200 text-xs text-warning-900" role="alert">
+                Gemini APIキーが未設定のため、AI相談は現在利用できません。
+            </div>
+        @endunless
 
         {{-- Messages --}}
         <div role="log"
@@ -114,7 +120,7 @@
             <div class="flex gap-2 max-w-[86%]" data-ai-chat-welcome>
                 <span class="w-[26px] h-[26px] rounded-full bg-secondary-600 text-white inline-flex items-center justify-center flex-shrink-0">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3" aria-hidden="true">
-                        <path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
+                        <path transform="translate(3 0)" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/>
                     </svg>
                 </span>
                 <div>
@@ -167,6 +173,7 @@
             <div class="flex gap-1.5 items-end bg-surface-canvas border border-subtle rounded-[14px] p-1 focus-within:border-secondary-400 focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] transition">
                 <textarea
                     data-ai-chat-widget-input
+                    @disabled(! $aiChatAvailable)
                     rows="1"
                     maxlength="2000"
                     placeholder="気になることを入力..."
@@ -174,6 +181,7 @@
                     aria-label="AI への質問入力"></textarea>
                 <button type="button"
                     data-ai-chat-widget-send
+                    @disabled(! $aiChatAvailable)
                     aria-label="送信"
                     class="w-8 h-8 rounded-[10px] bg-secondary-600 hover:bg-secondary-700 text-white inline-flex items-center justify-center self-center disabled:opacity-50 disabled:cursor-not-allowed">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="w-3.5 h-3.5" aria-hidden="true">

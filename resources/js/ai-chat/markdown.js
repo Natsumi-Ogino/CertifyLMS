@@ -23,6 +23,35 @@ function escapeHtml(str) {
         .replaceAll("'", '&#039;');
 }
 
+const JAPANESE_BOUNDARY = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々〆ヵヶー。、！？）」』】`;
+
+export function normalizeJapaneseStrongSyntax(content) {
+    const betweenJapanese = new RegExp(`(?<=[${JAPANESE_BOUNDARY}])\\*\\*([^*\\n]+?)\\*\\*(?=[${JAPANESE_BOUNDARY}])`, 'gu');
+    const atLineStart = new RegExp(`(^|\\n)\\*\\*([^*\\n]+?)\\*\\*(?=[${JAPANESE_BOUNDARY}])`, 'gu');
+    const atLineEnd = new RegExp(`(?<=[${JAPANESE_BOUNDARY}])\\*\\*([^*\\n]+?)\\*\\*($|\\n)`, 'gu');
+
+    return String(content)
+        .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+        .map((segment, index) => {
+            if (index % 2 === 1) return segment;
+
+            return segment
+                .replace(betweenJapanese, ' **$1** ')
+                .replace(atLineStart, '$1**$2** ')
+                .replace(atLineEnd, ' **$1**$2');
+        })
+        .join('');
+}
+
+function removeJapaneseStrongSpacing(html) {
+    const beforeStrong = new RegExp(`([${JAPANESE_BOUNDARY}]) <strong>`, 'gu');
+    const afterStrong = new RegExp(`</strong> ([${JAPANESE_BOUNDARY}])`, 'gu');
+
+    return html
+        .replace(beforeStrong, '$1<strong>')
+        .replace(afterStrong, '</strong>$1');
+}
+
 /**
  * Markdown 文字列をサニタイズ済 HTML に変換する。
  * 装飾的タグのみ許可し、`script` / `iframe` / イベントハンドラ属性等はすべて除去される。
@@ -30,7 +59,8 @@ function escapeHtml(str) {
 export function renderMarkdown(content) {
     if (content === null || content === undefined || content === '') return '';
     try {
-        const html = marked.parse(String(content));
+        const normalized = normalizeJapaneseStrongSyntax(content);
+        const html = removeJapaneseStrongSpacing(marked.parse(normalized));
 
         return DOMPurify.sanitize(html, {
             ALLOWED_TAGS: [

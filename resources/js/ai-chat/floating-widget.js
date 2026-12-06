@@ -15,8 +15,8 @@ import { renderMarkdown } from './markdown.js';
 
 const STORAGE_OPEN = 'certify.aichat.widget.open';
 const STORAGE_CONV = 'certify.aichat.current_conversation_id';
-// 教材を切り替えた時に古い会話を引きずらないため、保存時の section_id を併せて保持し、
-// 現在の section と一致しない場合は currentConversationId をリセットする
+// 旧実装との互換用。現在は表示中の会話を画面遷移後も維持するため、
+// section_id の一致判定には使用しない。
 const STORAGE_CONV_SECTION = 'certify.aichat.current_conversation_section_id';
 
 function csrfToken() {
@@ -34,6 +34,7 @@ export function initAiChatWidget() {
     const input = widget.querySelector('[data-ai-chat-widget-input]');
     const sendBtn = widget.querySelector('[data-ai-chat-widget-send]');
     const messagesEl = widget.querySelector('[data-ai-chat-messages]');
+    const contextEl = widget.querySelector('[data-ai-chat-context]');
 
     if (!fab || !panel || !messagesEl) return;
 
@@ -48,19 +49,51 @@ export function initAiChatWidget() {
 
     let lastFocus = null;
     let currentConversationId = null;
+    let forceNewConversation = false;
+    let historyLoadGeneration = 0;
     try {
         const savedConvId = sessionStorage.getItem(STORAGE_CONV);
-        const savedSectionId = sessionStorage.getItem(STORAGE_CONV_SECTION);
-        // 同じ section コンテキスト (両方とも全般 = null、または同じ section_id) なら継続使用
-        // 異なる section に移動していたら、古い会話を引きずらないようリセット
-        if (savedConvId && savedSectionId === (sectionId ?? '')) {
+        if (savedConvId) {
             currentConversationId = savedConvId;
-        } else {
-            sessionStorage.removeItem(STORAGE_CONV);
-            sessionStorage.removeItem(STORAGE_CONV_SECTION);
         }
     } catch (e) {
         currentConversationId = null;
+    }
+
+    function setComposerDisabled(disabled) {
+        const available = widget.dataset.aiChatAvailable === '1';
+        if (input) input.disabled = disabled || !available;
+        if (sendBtn) sendBtn.disabled = disabled || !available;
+    }
+
+    function renderHistoryLoading() {
+        messagesEl.innerHTML = `
+            <div class="flex flex-1 items-center justify-center" data-ai-chat-history-loading role="status" aria-live="polite">
+                <div class="inline-flex items-center gap-2 rounded-xl border border-subtle bg-white px-4 py-3 text-xs text-ink-600">
+                    <span class="h-4 w-4 animate-spin rounded-full border-2 border-secondary-200 border-t-secondary-600" aria-hidden="true"></span>
+                    <span>会話履歴を読み込んでいます</span>
+                </div>
+            </div>
+        `;
+        setComposerDisabled(true);
+    }
+
+    function applyConversationContext(conversation) {
+        const context = conversation?.context;
+        if (!contextEl || !context?.label) return;
+
+        const variants = {
+            section: ['bg-secondary-50', 'border-secondary-100', 'text-secondary-800'],
+            certification: ['bg-primary-50', 'border-primary-100', 'text-primary-800'],
+            general: ['bg-ink-50', 'border-ink-100', 'text-ink-700'],
+        };
+        Object.values(variants).flat().forEach((className) => contextEl.classList.remove(className));
+        (variants[context.type] ?? variants.general).forEach((className) => contextEl.classList.add(className));
+        contextEl.textContent = context.label;
+    }
+
+    if (currentConversationId) {
+        renderHistoryLoading();
     }
 
     function setOpen(open) {
@@ -115,7 +148,7 @@ export function initAiChatWidget() {
         node.dataset.typing = '1';
         node.innerHTML = `
             <span class="w-[26px] h-[26px] rounded-full bg-secondary-600 text-white inline-flex items-center justify-center flex-shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path transform="translate(3 0)" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>
             </span>
             <div>
                 <div class="bg-white border border-subtle rounded-[13px] px-3.5 py-2.5 text-[13px]">
@@ -140,11 +173,11 @@ export function initAiChatWidget() {
         // assistant: Markdown を sanitize して innerHTML、エラー文言は escapeHtml で literal 表示
         const inner = isError
             ? escapeHtml(content)
-            : `<div class="prose prose-sm max-w-none">${renderMarkdown(content)}</div>`;
+            : `<div class="prose prose-sm max-w-none ai-chat-markdown">${renderMarkdown(content)}</div>`;
         messagesEl.insertAdjacentHTML('beforeend', `
             <div class="flex gap-2 max-w-[86%]">
                 <span class="w-[26px] h-[26px] rounded-full bg-secondary-600 text-white inline-flex items-center justify-center flex-shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path transform="translate(3 0)" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>
                 </span>
                 <div><div class="rounded-[13px] px-3.5 py-2.5 text-[13px] leading-relaxed ${bubbleCls}">${inner}</div></div>
             </div>
@@ -153,6 +186,7 @@ export function initAiChatWidget() {
     }
 
     function describeError(err) {
+        if (err?.type === 'config') return 'Gemini APIキーが未設定のため、AI相談は現在利用できません。';
         if (err?.type === 'rate-limit') return '本日の利用上限に達しました。明日 0:00 以降に再度ご利用ください。';
         if (err?.type === 'llm') {
             const upstream = err.upstreamStatus;
@@ -173,6 +207,8 @@ export function initAiChatWidget() {
      * Widget の messages エリアに復元する。サイドバー (フル画面) と Widget の表示を一貫させるため。
      */
     async function loadConversationHistory(convId) {
+        const generation = ++historyLoadGeneration;
+
         try {
             const res = await fetch(`/ai-chat/conversations/${convId}`, {
                 headers: {
@@ -181,19 +217,30 @@ export function initAiChatWidget() {
                 },
                 credentials: 'same-origin',
             });
+            if (generation !== historyLoadGeneration || currentConversationId !== convId) return;
+
             if (!res.ok) {
                 // 削除済 / 他者会話 など、復元できない場合は sessionStorage をクリアして新規扱いに
                 sessionStorage.removeItem(STORAGE_CONV);
                 sessionStorage.removeItem(STORAGE_CONV_SECTION);
                 currentConversationId = null;
+                messagesEl.innerHTML = '';
+                renderWelcomeMessage();
 
                 return;
             }
             const data = await res.json();
             const messages = Array.isArray(data?.messages) ? data.messages : [];
-            if (messages.length === 0) return;
+            if (generation !== historyLoadGeneration || currentConversationId !== convId) return;
 
-            removeWelcome();
+            applyConversationContext(data?.conversation);
+            messagesEl.innerHTML = '';
+            if (messages.length === 0) {
+                renderWelcomeMessage();
+
+                return;
+            }
+
             messages.forEach((m) => {
                 if (m.role === 'user') {
                     appendUserBubble(m.content ?? '');
@@ -202,7 +249,14 @@ export function initAiChatWidget() {
                 }
             });
         } catch (e) {
-            // 履歴復元の失敗は致命的ではないので無視 (新規扱いで送信は可能)
+            if (generation !== historyLoadGeneration || currentConversationId !== convId) return;
+
+            messagesEl.innerHTML = '';
+            appendAssistantBubble('会話履歴を読み込めませんでした。ページを再読み込みしてください。', { isError: true });
+        } finally {
+            if (generation === historyLoadGeneration) {
+                setComposerDisabled(false);
+            }
         }
     }
 
@@ -211,7 +265,9 @@ export function initAiChatWidget() {
      * sessionStorage も削除して、次回送信時に新規会話を作る。
      */
     function startNewConversation() {
+        historyLoadGeneration++;
         currentConversationId = null;
+        forceNewConversation = true;
         try {
             sessionStorage.removeItem(STORAGE_CONV);
             sessionStorage.removeItem(STORAGE_CONV_SECTION);
@@ -219,6 +275,7 @@ export function initAiChatWidget() {
         // 過去メッセージを全削除して welcome を再生成
         messagesEl.innerHTML = '';
         renderWelcomeMessage();
+        setComposerDisabled(false);
         input.focus();
     }
 
@@ -255,6 +312,7 @@ export function initAiChatWidget() {
             source: 'widget',
         };
         if (sectionId) body.section_id = sectionId;
+        if (forceNewConversation) body.force_new = true;
 
         // Accept: application/json により Controller は redirect ではなく JSON を返す
         // (200 = 既存会話再開 / 201 = 新規作成)
@@ -276,10 +334,11 @@ export function initAiChatWidget() {
         const data = await res.json().catch(() => null);
         if (data?.conversation?.id) {
             currentConversationId = data.conversation.id;
+            forceNewConversation = false;
+            applyConversationContext(data.conversation);
             try {
                 sessionStorage.setItem(STORAGE_CONV, currentConversationId);
-                // section コンテキストの「鍵」を保存 → 次回 init 時に sectionId 一致を確認
-                sessionStorage.setItem(STORAGE_CONV_SECTION, sectionId ?? '');
+                sessionStorage.removeItem(STORAGE_CONV_SECTION);
             } catch (e) {}
 
             return currentConversationId;
