@@ -34,7 +34,7 @@ function getInitials(name) {
  * フル画面用のバブルを生成して messageList に追加する。
  *
  * @param {HTMLElement} container - メッセージ <ul>
- * @param {object} message - { id, role, content, status, model, response_time_ms, output_tokens, created_at }
+ * @param {object} message - { id, role, content, status, created_at }
  * @param {object} options - { viewerName }
  */
 export function renderFullScreenMessage(container, message, options = {}) {
@@ -65,7 +65,7 @@ export function renderFullScreenMessage(container, message, options = {}) {
         bubble.classList.add('bg-secondary-600', 'text-white', 'rounded-br-md', 'shadow');
     } else {
         avatar.classList.add('bg-secondary-600');
-        avatar.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>`;
+        avatar.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path transform="translate(3 0)" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z"/></svg>`;
         author.textContent = 'AI';
 
         if (isError) {
@@ -77,17 +77,13 @@ export function renderFullScreenMessage(container, message, options = {}) {
 
     if (!isMe && !isError) {
         contentEl.innerHTML = renderMarkdown(message.content ?? '');
-        contentEl.classList.add('prose', 'prose-sm', 'max-w-none');
+        contentEl.classList.add('prose', 'prose-sm', 'max-w-none', 'ai-chat-markdown');
     } else {
         contentEl.textContent = message.content ?? '';
     }
 
     const segments = [];
     segments.push(formatTime(message.created_at));
-    if (!isMe && message.status === 'completed') {
-        if (message.response_time_ms) segments.push(`${(message.response_time_ms / 1000).toFixed(1)} s`);
-        if (message.output_tokens) segments.push(`${message.output_tokens} tokens`);
-    }
     if (isError) segments.push('エラー');
     timeEl.textContent = segments.filter(Boolean).join(' · ');
 

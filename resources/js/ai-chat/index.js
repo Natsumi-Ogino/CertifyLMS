@@ -10,7 +10,7 @@ function hydrateMarkdownBubbles() {
     document.querySelectorAll('[data-message-content][data-markdown]').forEach((el) => {
         const source = el.textContent ?? '';
         el.innerHTML = renderMarkdown(source);
-        el.classList.add('prose', 'prose-sm', 'max-w-none');
+        el.classList.add('prose', 'prose-sm', 'max-w-none', 'ai-chat-markdown');
     });
 }
 

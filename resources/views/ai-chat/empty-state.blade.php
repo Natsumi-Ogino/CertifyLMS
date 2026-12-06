@@ -19,15 +19,22 @@
     </div>
 
     <div class="mt-6">
+        @unless ($aiChatAvailable)
+            <div class="mb-4 px-4 py-3 rounded-xl bg-warning-50 border border-warning-200 text-sm text-warning-900" role="alert">
+                Gemini APIキーが未設定のため、AI相談は現在利用できません。
+            </div>
+        @endunless
         <x-card padding="lg">
             <x-empty-state
                 icon="sparkles"
                 title="まだ相談履歴はありません"
                 description="気になる教材があれば、教材画面右下の AI ボタンから直接相談できます。"
             >
-                <x-slot:action>
-                    <x-button variant="primary" data-modal-trigger="new-ai-chat-modal">最初の相談を始める</x-button>
-                </x-slot:action>
+                @if ($aiChatAvailable)
+                    <x-slot:action>
+                        <x-button variant="primary" data-modal-trigger="new-ai-chat-modal">最初の相談を始める</x-button>
+                    </x-slot:action>
+                @endif
             </x-empty-state>
         </x-card>
     </div>
