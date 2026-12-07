@@ -203,6 +203,12 @@ class User extends Authenticatable
         return $this->hasMany(MeetingQuotaTransaction::class);
     }
 
+    /** @return HasMany<Payment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
     /**
      * @return HasMany<LearningSession, $this>
      */
