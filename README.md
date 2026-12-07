@@ -166,6 +166,8 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 - `QUEUE_CONNECTION` — 通知・メールの非同期処理に使用します。既定の `database` ではキューワーカーの起動が必要です
 - `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` — Google Cloud で作成したウェブアプリケーション用 OAuth クライアントの認証情報です
 - `GOOGLE_CALENDAR_REDIRECT_URI` — Google Cloud の承認済みリダイレクト URI と完全一致させます。ローカル環境では `http://localhost:8000/settings/google-calendar/callback` を指定します
+- `STRIPE_SECRET` — Stripe テストモードのシークレットキーです。実値はローカルの `.env` だけに設定します
+- `STRIPE_WEBHOOK_SECRET` — Stripe CLI または Stripe Dashboard で発行される Webhook 署名検証用シークレットです。実値はローカルの `.env` だけに設定します
 
 ### Google Calendar OAuth の設定
 
@@ -177,5 +179,16 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 初期データでは `coach@certify-lms.test` を連携済み表示、`coach2@certify-lms.test` を未連携表示として確認できます。前者に保存される値は画面確認専用のダミーであり Google API では利用できないため、実際の連携動作を確認するときは一度解除してから自分の Google アカウントで OAuth 連携してください。
 
 OAuth の Client Secret、アクセストークン、リフレッシュトークンは Git へコミットしないでください。本チケットではトークンの暗号化保存を対象外としていますが、本番環境では KMS や暗号化カラム等を利用して保存時暗号化を行ってください。
+
+### Stripe Checkout / Webhook の設定
+
+1. Stripe Dashboard でテストモードを有効にし、テスト用シークレットキーを `.env` の `STRIPE_SECRET` に設定します。
+2. Stripe CLI で `stripe listen --forward-to localhost:8000/webhooks/stripe` を実行します。
+3. 表示された Webhook signing secret を `.env` の `STRIPE_WEBHOOK_SECRET` に設定します。
+4. 受講中の受講生で追加面談購入画面を開き、Stripe 公式のテストカードだけを使って確認します。
+
+Webhook は `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`checkout.session.async_payment_failed`、`checkout.session.expired`、`payment_intent.payment_failed` を安全に処理します。成功ページへのアクセスだけでは面談回数を加算せず、署名検証済み Webhook で決済完了を確認した場合だけ加算します。
+
+Stripe のシークレットキー、Webhook signing secret、署名値、実カード情報は Git・ログ・PR・証跡へ含めないでください。Seeder と自動テストは Stripe API へ接続しません。
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
