@@ -7,14 +7,17 @@
         body {
             color: #0F2E2A;
             font-size: 11pt;
+            font-family: sans-serif;
         }
         .frame-outer {
             border: 1.5pt solid #0D9488;
             padding: 8pt;
+            height: 480pt;
         }
         .frame-inner {
             border: 0.5pt solid #5EEAD4;
             padding: 14pt 26pt 10pt 26pt;
+            height: 452pt;
         }
         table {
             width: 100%;
@@ -78,7 +81,7 @@
             color: #0F2E2A;
         }
         .footer {
-            margin-top: 22pt;
+            margin-top: 120pt;
         }
         .footer td {
             vertical-align: middle;
@@ -87,12 +90,8 @@
         .footer td.left {
             width: 35%;
         }
-        .footer td.center {
-            width: 30%;
-            text-align: center;
-        }
         .footer td.right {
-            width: 35%;
+            width: 65%;
             text-align: right;
         }
         .footer .meta-label {
@@ -104,19 +103,6 @@
             font-size: 11pt;
             font-weight: bold;
             color: #0F2E2A;
-        }
-        .seal {
-            display: inline-block;
-            width: 70pt;
-            height: 70pt;
-            border-radius: 35pt;
-            background-color: #0D9488;
-            color: #FFFFFF;
-            text-align: center;
-            padding: 22pt 4pt 0 4pt;
-            font-size: 10pt;
-            font-weight: bold;
-            letter-spacing: 0.1em;
         }
     </style>
 </head>
@@ -143,9 +129,6 @@
                 <td class="left">
                     <div class="meta-label">発行日</div>
                     <div class="meta-value">{{ $certificate->issued_at?->format('Y 年 n 月 j 日') }}</div>
-                </td>
-                <td class="center">
-                    <span class="seal">Certify<br>LMS</span>
                 </td>
                 <td class="right"></td>
             </tr>
