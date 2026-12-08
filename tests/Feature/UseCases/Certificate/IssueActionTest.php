@@ -6,9 +6,11 @@ namespace Tests\Feature\UseCases\Certificate;
 
 use App\Enums\EnrollmentStatus;
 use App\Exceptions\Certification\CertificateAlreadyIssuedException;
+use App\Exceptions\Certification\CertificatePdfGenerationException;
 use App\Exceptions\Certification\EnrollmentNotPassedException;
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Services\Contracts\CertificatePdfGeneratorContract;
 use App\UseCases\Certificate\IssueAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -41,7 +43,10 @@ class IssueActionTest extends TestCase
         $this->assertSame($enrollment->user_id, $certificate->user_id);
         $this->assertSame($enrollment->id, $certificate->enrollment_id);
         $this->assertSame($enrollment->certification_id, $certificate->certification_id);
+        $this->assertTrue($certificate->issued_at->equalTo($enrollment->passed_at));
         $this->assertDatabaseHas('certificates', ['id' => $certificate->id]);
+        Storage::disk('private')->assertExists($certificate->pdf_path);
+        $this->assertStringStartsWith('%PDF-', Storage::disk('private')->get($certificate->pdf_path));
     }
 
     public function test_throws_when_enrollment_not_passed(): void
@@ -99,5 +104,24 @@ class IssueActionTest extends TestCase
         }
 
         $this->assertSame(1, Certificate::query()->where('enrollment_id', $enrollment->id)->count());
+    }
+
+    public function test_pdf_generation_failure_rolls_back_certificate(): void
+    {
+        Storage::fake('private');
+        $enrollment = Enrollment::factory()->passed()->create();
+        $generator = Mockery::mock(CertificatePdfGeneratorContract::class);
+        $generator->shouldReceive('generate')->once()->andThrow(new \RuntimeException('generation failed'));
+        $this->app->instance(CertificatePdfGeneratorContract::class, $generator);
+
+        try {
+            $this->app->make(IssueAction::class)($enrollment);
+            $this->fail('CertificatePdfGenerationException が throw されるはず');
+        } catch (CertificatePdfGenerationException) {
+            // expected
+        }
+
+        $this->assertDatabaseCount('certificates', 0);
+        $this->assertSame([], Storage::disk('private')->allFiles('certificates'));
     }
 }

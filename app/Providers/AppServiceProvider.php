@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Services\AiChat\GeminiGateway;
+use App\Services\Certificate\MpdfCertificatePdfGenerator;
+use App\Services\Contracts\CertificatePdfGeneratorContract;
 use App\Services\Contracts\GeminiGatewayContract;
 use App\Services\Contracts\GoogleCalendarGatewayContract;
 use App\Services\Contracts\StripeGatewayContract;
@@ -22,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(GeminiGatewayContract::class, GeminiGateway::class);
+        $this->app->bind(CertificatePdfGeneratorContract::class, MpdfCertificatePdfGenerator::class);
         $this->app->bind(GoogleCalendarGatewayContract::class, GoogleCalendarGateway::class);
         $this->app->bind(StripeGatewayContract::class, StripeGateway::class);
     }

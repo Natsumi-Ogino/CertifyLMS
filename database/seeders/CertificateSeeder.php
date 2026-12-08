@@ -14,8 +14,10 @@ use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
+use App\Services\Certificate\CertificatePdfStorageService;
+use App\UseCases\Certificate\IssueAction as IssueCertificateAction;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * 卒業生向けの修了証 + 過去 Enrollment 補完シーダー。
@@ -37,6 +39,11 @@ final class CertificateSeeder extends Seeder
 {
     public function run(): void
     {
+        Certificate::query()
+            ->with(['user', 'certification'])
+            ->get()
+            ->each(fn (Certificate $certificate) => $this->ensurePhysicalPdfExists($certificate));
+
         $graduatedStudents = User::query()
             ->where('role', UserRole::Student->value)
             ->where('status', UserStatus::Graduated->value)
@@ -61,7 +68,22 @@ final class CertificateSeeder extends Seeder
         }
 
         foreach ($graduatedStudents as $i => $student) {
-            $certification = $publishedCertifications->get($i % $publishedCertifications->count());
+            $existingCertificate = Certificate::query()
+                ->where('user_id', $student->id)
+                ->oldest('issued_at')
+                ->first();
+
+            if ($existingCertificate !== null) {
+                $this->ensurePhysicalPdfExists($existingCertificate);
+
+                continue;
+            }
+
+            $certificationCount = $publishedCertifications->count();
+            $certificationIndex = $certificationCount === 1
+                ? 0
+                : ($i * ($certificationCount - 1)) % $certificationCount;
+            $certification = $publishedCertifications->get($certificationIndex);
             if ($certification === null) {
                 continue;
             }
@@ -119,14 +141,18 @@ final class CertificateSeeder extends Seeder
      */
     private function issueCertificateForEnrollment(Enrollment $enrollment): void
     {
-        $issuedAt = $enrollment->passed_at ?? now();
+        app(IssueCertificateAction::class)($enrollment);
+    }
 
-        $certificate = Certificate::factory()
-            ->forEnrollment($enrollment)
-            ->state([
-                'pdf_path' => 'certificates/'.Str::ulid().'.pdf',
-                'issued_at' => $issuedAt,
-            ])
-            ->create();
+    /**
+     * 既存の初期データ行を増やさず、旧 Seeder で未生成だった PDF 実体だけを補完する。
+     */
+    private function ensurePhysicalPdfExists(Certificate $certificate): void
+    {
+        if (Storage::disk('private')->exists($certificate->pdf_path)) {
+            return;
+        }
+
+        app(CertificatePdfStorageService::class)->store($certificate);
     }
 }

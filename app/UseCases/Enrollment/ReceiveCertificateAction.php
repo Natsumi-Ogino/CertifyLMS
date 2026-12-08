@@ -13,6 +13,8 @@ use App\Services\CompletionEligibilityService;
 use App\Services\EnrollmentStatusChangeService;
 use App\UseCases\Certificate\IssueAction as IssueCertificateAction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * 受講生本人による「修了証を受け取る」自己発火 Action。
@@ -24,7 +26,10 @@ use Illuminate\Support\Facades\DB;
  * 1. CompletionEligibilityService::isEligible でガード(false なら CompletionNotEligibleException 409)
  * 2. Enrollment を status=passed / passed_at=now() に更新
  * 3. EnrollmentStatusLog 記録(from=learning / to=passed / changed_by=本人 / reason='受講生による修了証受領')
- * 4. IssueCertificateAction を呼んで Certificate 発行
+ * 4. IssueCertificateAction を呼び、Certificate 発行と非公開 PDF 保存
+ *
+ * PDF 生成・保存を含む途中処理が失敗した場合は修了遷移・ログ・修了証をすべてロールバックし、
+ * 書き込み済み PDF も削除して再試行可能な learning 状態を維持する。
  *
  * 修了通知は送らない: 本人の操作直後のリダイレクト先画面で修了証 PDF DL リンクを提示するため、別途通知は冗長。
  */
@@ -50,23 +55,34 @@ final class ReceiveCertificateAction
             throw new CompletionNotEligibleException;
         }
 
-        return DB::transaction(function () use ($enrollment) {
-            $enrollment->update([
-                'status' => EnrollmentStatus::Passed->value,
-                'passed_at' => now(),
-            ]);
+        $certificatePath = null;
 
-            $this->statusChanger->recordStatusChange(
-                $enrollment,
-                fromStatus: EnrollmentStatus::Learning,
-                toStatus: EnrollmentStatus::Passed,
-                changedBy: $enrollment->user,
-                reason: '受講生による修了証受領',
-            );
+        try {
+            return DB::transaction(function () use ($enrollment, &$certificatePath) {
+                $enrollment->update([
+                    'status' => EnrollmentStatus::Passed->value,
+                    'passed_at' => now(),
+                ]);
 
-            $certificate = ($this->issueCertificate)($enrollment->refresh());
+                $this->statusChanger->recordStatusChange(
+                    $enrollment,
+                    fromStatus: EnrollmentStatus::Learning,
+                    toStatus: EnrollmentStatus::Passed,
+                    changedBy: $enrollment->user,
+                    reason: '受講生による修了証受領',
+                );
 
-            return $certificate;
-        });
+                $certificate = ($this->issueCertificate)($enrollment->refresh());
+                $certificatePath = $certificate->pdf_path;
+
+                return $certificate;
+            });
+        } catch (Throwable $exception) {
+            if ($certificatePath !== null) {
+                Storage::disk('private')->delete($certificatePath);
+            }
+
+            throw $exception;
+        }
     }
 }
