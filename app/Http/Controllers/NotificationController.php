@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -26,33 +25,6 @@ class NotificationController extends Controller
         ]);
     }
 
-    public function feed(Request $request): JsonResponse
-    {
-        $validated = $request->validate(['tab' => ['nullable', 'in:all,unread']]);
-        $user = $request->user();
-        $query = ($validated['tab'] ?? 'all') === 'unread'
-            ? $user->unreadNotifications()
-            : $user->notifications();
-
-        $notifications = $query->limit(10)->get()->map(function (DatabaseNotification $notification): array {
-            $data = is_array($notification->data) ? $notification->data : [];
-
-            return [
-                'id' => $notification->id,
-                'title' => $data['title'] ?? '通知',
-                'message' => $data['message'] ?? ($data['body_preview'] ?? ''),
-                'url' => route('notifications.markAsRead', $notification),
-                'created_at' => $notification->created_at?->diffForHumans() ?? '',
-                'is_unread' => $notification->read_at === null,
-            ];
-        });
-
-        return response()->json([
-            'notifications' => $notifications,
-            'unread_count' => $user->unreadNotifications()->count(),
-        ]);
-    }
-
     public function show(Request $request, string $notification): View
     {
         $record = $this->findForUser($request, $notification);
@@ -61,7 +33,7 @@ class NotificationController extends Controller
         return view('notifications.show', ['notification' => $record]);
     }
 
-    public function markAsRead(Request $request, string $notification): RedirectResponse|JsonResponse
+    public function markAsRead(Request $request, string $notification): RedirectResponse
     {
         $record = $this->findForUser($request, $notification);
         $record->markAsRead();
@@ -72,23 +44,12 @@ class NotificationController extends Controller
             $destination = $fallback;
         }
 
-        if ($request->expectsJson()) {
-            return response()->json([
-                'redirect_url' => $destination,
-                'unread_count' => $request->user()->unreadNotifications()->count(),
-            ]);
-        }
-
         return redirect()->to($destination);
     }
 
-    public function markAllAsRead(Request $request): RedirectResponse|JsonResponse
+    public function markAllAsRead(Request $request): RedirectResponse
     {
         $request->user()->unreadNotifications->markAsRead();
-
-        if ($request->expectsJson()) {
-            return response()->json(['unread_count' => 0]);
-        }
 
         return back()->with('success', 'すべての通知を既読にしました。');
     }

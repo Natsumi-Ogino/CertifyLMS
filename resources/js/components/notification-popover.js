@@ -1,24 +1,4 @@
-function csrfToken() {
-    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-}
-
-async function fetchJson(url, options = {}) {
-    const response = await fetch(url, {
-        credentials: 'same-origin',
-        headers: {
-            Accept: 'application/json',
-            'X-CSRF-TOKEN': csrfToken(),
-            ...options.headers,
-        },
-        ...options,
-    });
-
-    if (!response.ok) {
-        throw new Error(`Notification request failed: ${response.status}`);
-    }
-
-    return response.json();
-}
+import { getJson, initializeCsrfProtection, postJson } from '../utils/fetch-json';
 
 function updateBadge(root, count) {
     const badge = root.querySelector('[data-notification-popover-badge]');
@@ -40,6 +20,7 @@ function renderNotifications(root, data) {
     if (!list || !empty || !template) return;
 
     list.replaceChildren();
+    empty.textContent = '通知はありません。';
     empty.classList.toggle('hidden', data.notifications.length > 0);
 
     data.notifications.forEach((notification) => {
@@ -53,8 +34,17 @@ function renderNotifications(root, data) {
         row?.setAttribute('data-unread', notification.is_unread ? 'true' : 'false');
         row?.addEventListener('click', async (event) => {
             event.preventDefault();
-            const result = await fetchJson(notification.url, { method: 'POST' });
-            window.location.assign(result.redirect_url);
+            if (row.getAttribute('aria-disabled') === 'true') return;
+
+            row.setAttribute('aria-disabled', 'true');
+            try {
+                const result = await postJson(notification.read_url);
+                updateBadge(root, result.unread_count);
+                window.location.assign(result.redirect_url);
+            } catch (error) {
+                row.removeAttribute('aria-disabled');
+                console.error(error);
+            }
         });
         list.append(fragment);
     });
@@ -67,16 +57,25 @@ export function initNotificationPopovers() {
         const trigger = root.querySelector('[data-notification-popover-trigger]');
         const panel = root.querySelector('[data-notification-popover-panel]');
         const loading = root.querySelector('[data-notification-popover-loading]');
+        const empty = root.querySelector('[data-notification-popover-empty]');
         const tabs = root.querySelectorAll('[data-notification-popover-tab]');
         const markAll = root.querySelector('[data-notification-popover-mark-all]');
         let activeTab = 'all';
 
         const load = async () => {
             loading?.classList.remove('hidden');
+            empty?.classList.add('hidden');
             try {
+                await initializeCsrfProtection(root.dataset.csrfCookieUrl);
                 const separator = root.dataset.feedUrl.includes('?') ? '&' : '?';
-                const data = await fetchJson(`${root.dataset.feedUrl}${separator}tab=${activeTab}`);
+                const data = await getJson(`${root.dataset.feedUrl}${separator}tab=${activeTab}`);
                 renderNotifications(root, data);
+            } catch (error) {
+                if (empty) {
+                    empty.textContent = '通知を取得できませんでした。時間をおいて再度お試しください。';
+                    empty.classList.remove('hidden');
+                }
+                console.error(error);
             } finally {
                 loading?.classList.add('hidden');
             }
@@ -105,8 +104,17 @@ export function initNotificationPopovers() {
         }));
 
         markAll?.addEventListener('click', async () => {
-            await fetchJson(root.dataset.markAllUrl, { method: 'POST' });
-            await load();
+            if (markAll.disabled) return;
+            markAll.disabled = true;
+            try {
+                const result = await postJson(root.dataset.markAllUrl);
+                updateBadge(root, result.unread_count);
+                await load();
+            } catch (error) {
+                console.error(error);
+            } finally {
+                markAll.disabled = false;
+            }
         });
 
         document.addEventListener('click', (event) => {

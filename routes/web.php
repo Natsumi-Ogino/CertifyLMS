@@ -453,7 +453,6 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
 // ============================================================
 Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
     Route::get('/', [NotificationController::class, 'index'])->name('index');
-    Route::get('feed', [NotificationController::class, 'feed'])->name('feed');
     Route::post('mark-all-as-read', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
     Route::post('{notification}/read', [NotificationController::class, 'markAsRead'])->name('markAsRead');
     Route::get('{notification}', [NotificationController::class, 'show'])->name('show');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\ViewComposers;
 
+use App\Models\User;
 use App\View\Composers\NotificationBadgeComposer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\View\View;
@@ -15,6 +16,21 @@ class NotificationBadgeComposerTest extends TestCase
 
     public function test_returns_zero_when_unauthenticated(): void
     {
+        $captured = null;
+        $view = $this->mockView(function ($name, $value) use (&$captured): void {
+            if ($name === 'notificationBadge') {
+                $captured = $value;
+            }
+        });
+
+        (new NotificationBadgeComposer)->compose($view);
+
+        $this->assertSame(0, $captured);
+    }
+
+    public function test_returns_zero_for_admin(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
         $captured = null;
         $view = $this->mockView(function ($name, $value) use (&$captured): void {
             if ($name === 'notificationBadge') {
