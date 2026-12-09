@@ -136,7 +136,12 @@ sail artisan queue:restart
 ```bash
 sail artisan test                  # 全テスト実行
 sail artisan test --filter=Xxx    # クラス名・メソッド名で絞り込み
+sail artisan test --group=external-api          # 外部 API 連携のモックテストだけを実行
+sail artisan test --exclude-group=external-api  # 外部 API 連携のモックテストを除外して実行
 ```
+
+`external-api` グループは Google Calendar、Gemini、Stripe の外部連携境界を、実サービスへ接続せずに検証します。
+テスト基底クラスで未登録の HTTP 通信を禁止しているため、必要なモックが欠けた場合はテストが失敗します。
 
 ## コード整形
 

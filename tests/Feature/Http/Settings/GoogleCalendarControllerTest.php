@@ -11,8 +11,10 @@ use App\Services\GoogleCalendar\GoogleOAuthToken;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class GoogleCalendarControllerTest extends TestCase
 {
     use RefreshDatabase;

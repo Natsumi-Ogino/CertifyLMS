@@ -6,6 +6,7 @@ namespace App\Services\GoogleCalendar;
 
 use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
+use App\Services\Contracts\GoogleCalendarClientFactoryContract;
 use App\Services\Contracts\GoogleCalendarGatewayContract;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -15,9 +16,12 @@ use Google\Service\Calendar\Event;
 use Google\Service\Calendar\FreeBusyRequest;
 use Google\Service\Calendar\FreeBusyRequestItem;
 use RuntimeException;
+use Throwable;
 
 final class GoogleCalendarGateway implements GoogleCalendarGatewayContract
 {
+    public function __construct(private readonly GoogleCalendarClientFactoryContract $clientFactory) {}
+
     public function authorizationUrl(string $state): string
     {
         $client = $this->newClient();
@@ -31,8 +35,7 @@ final class GoogleCalendarGateway implements GoogleCalendarGatewayContract
 
     public function exchangeAuthorizationCode(string $code): GoogleOAuthToken
     {
-        $token = $this->newClient()->fetchAccessTokenWithAuthCode($code);
-        $this->assertTokenResponse($token);
+        $token = $this->fetchAuthorizationCodeToken($code);
 
         $expiresAt = isset($token['expires_in'])
             ? CarbonImmutable::now()->addSeconds((int) $token['expires_in'])
@@ -136,8 +139,7 @@ final class GoogleCalendarGateway implements GoogleCalendarGatewayContract
         ]);
 
         if ($credential->token_expires_at === null || $credential->token_expires_at->lessThanOrEqualTo(now()->addMinute())) {
-            $token = $client->fetchAccessTokenWithRefreshToken($credential->refresh_token);
-            $this->assertTokenResponse($token);
+            $token = $this->refreshAccessToken($client, $credential->refresh_token);
 
             $credential->update([
                 'access_token' => (string) $token['access_token'],
@@ -153,25 +155,33 @@ final class GoogleCalendarGateway implements GoogleCalendarGatewayContract
 
     private function newClient(): GoogleClient
     {
-        $clientId = (string) config('services.google_calendar.client_id');
-        $clientSecret = (string) config('services.google_calendar.client_secret');
-        $redirectUri = (string) config('services.google_calendar.redirect_uri');
+        return $this->clientFactory->make();
+    }
 
-        if ($clientId === '' || $clientSecret === '' || $redirectUri === '') {
-            throw new RuntimeException('GoogleカレンダーOAuth設定が未設定です。');
+    /** @return array<string, mixed> */
+    private function fetchAuthorizationCodeToken(string $code): array
+    {
+        try {
+            $token = $this->newClient()->fetchAccessTokenWithAuthCode($code);
+            $this->assertTokenResponse($token);
+
+            return $token;
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Google OAuthトークンを取得できませんでした。', 0, $exception);
         }
+    }
 
-        $client = new GoogleClient;
-        $client->setApplicationName((string) config('app.name'));
-        $client->setClientId($clientId);
-        $client->setClientSecret($clientSecret);
-        $client->setRedirectUri($redirectUri);
-        $client->addScope([
-            GoogleCalendarApi::CALENDAR_EVENTS_OWNED,
-            GoogleCalendarApi::CALENDAR_FREEBUSY,
-        ]);
+    /** @return array<string, mixed> */
+    private function refreshAccessToken(GoogleClient $client, string $refreshToken): array
+    {
+        try {
+            $token = $client->fetchAccessTokenWithRefreshToken($refreshToken);
+            $this->assertTokenResponse($token);
 
-        return $client;
+            return $token;
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Google OAuthトークンを取得できませんでした。', 0, $exception);
+        }
     }
 
     /** @param array<string, mixed> $token */

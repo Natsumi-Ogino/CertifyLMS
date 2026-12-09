@@ -8,8 +8,10 @@ use App\Services\AiChat\GeminiGateway;
 use App\Services\Certificate\MpdfCertificatePdfGenerator;
 use App\Services\Contracts\CertificatePdfGeneratorContract;
 use App\Services\Contracts\GeminiGatewayContract;
+use App\Services\Contracts\GoogleCalendarClientFactoryContract;
 use App\Services\Contracts\GoogleCalendarGatewayContract;
 use App\Services\Contracts\StripeGatewayContract;
+use App\Services\GoogleCalendar\GoogleCalendarClientFactory;
 use App\Services\GoogleCalendar\GoogleCalendarGateway;
 use App\Services\Stripe\StripeGateway;
 use App\View\Composers\EnrollmentSwitcherComposer;
@@ -25,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(GeminiGatewayContract::class, GeminiGateway::class);
         $this->app->bind(CertificatePdfGeneratorContract::class, MpdfCertificatePdfGenerator::class);
+        $this->app->bind(GoogleCalendarClientFactoryContract::class, GoogleCalendarClientFactory::class);
         $this->app->bind(GoogleCalendarGatewayContract::class, GoogleCalendarGateway::class);
         $this->app->bind(StripeGatewayContract::class, StripeGateway::class);
     }
