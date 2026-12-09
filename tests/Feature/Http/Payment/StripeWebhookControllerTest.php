@@ -9,8 +9,11 @@ use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\StripeWebhookSignature;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class StripeWebhookControllerTest extends TestCase
 {
     use RefreshDatabase;
@@ -23,11 +26,19 @@ class StripeWebhookControllerTest extends TestCase
         config(['services.stripe.webhook_secret' => self::SECRET]);
     }
 
-    public function test_missing_or_invalid_signature_is_rejected(): void
+    public function test_missing_signature_is_rejected(): void
     {
-        $payload = $this->payload('evt_invalid', 'checkout.session.completed', []);
+        $payload = $this->payload('evt_missing_signature', 'checkout.session.completed', []);
 
         $this->call('POST', route('webhooks.stripe'), [], [], [], [], $payload)->assertStatus(400);
+
+        $this->assertDatabaseCount('stripe_webhook_events', 0);
+    }
+
+    public function test_invalid_signature_is_rejected(): void
+    {
+        $payload = $this->payload('evt_invalid_signature', 'checkout.session.completed', []);
+
         $this->call('POST', route('webhooks.stripe'), [], [], [], [
             'HTTP_STRIPE_SIGNATURE' => 't=1,v1=invalid',
         ], $payload)
@@ -157,11 +168,8 @@ class StripeWebhookControllerTest extends TestCase
 
     private function postSignedWebhook(string $payload)
     {
-        $timestamp = now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, self::SECRET);
-
         return $this->call('POST', route('webhooks.stripe'), [], [], [], [
-            'HTTP_STRIPE_SIGNATURE' => "t={$timestamp},v1={$signature}",
+            'HTTP_STRIPE_SIGNATURE' => StripeWebhookSignature::generate($payload, self::SECRET),
         ], $payload);
     }
 }

@@ -6,10 +6,13 @@ namespace Tests\Unit\Services\AiChat;
 
 use App\Exceptions\AiChat\GeminiRequestException;
 use App\Services\AiChat\GeminiGateway;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class GeminiGatewayTest extends TestCase
 {
     protected function setUp(): void
@@ -100,5 +103,59 @@ class GeminiGatewayTest extends TestCase
             $this->assertSame(403, $exception->upstreamStatus);
             $this->assertStringNotContainsString('sensitive upstream detail', $exception->getMessage());
         }
+    }
+
+    public function test_connection_error_is_wrapped_without_leaking_transport_details(): void
+    {
+        Http::fake(static function (): never {
+            throw new ConnectionException('sensitive transport detail');
+        });
+
+        try {
+            app(GeminiGateway::class)->generate([], 'instruction');
+            $this->fail('GeminiRequestException was not thrown.');
+        } catch (GeminiRequestException $exception) {
+            $this->assertSame('connection_error', $exception->errorCode);
+            $this->assertNull($exception->upstreamStatus);
+            $this->assertStringNotContainsString('sensitive transport detail', $exception->getMessage());
+        }
+    }
+
+    public function test_empty_completed_response_is_rejected(): void
+    {
+        Http::fake(['*' => Http::response([
+            'id' => 'interaction-empty',
+            'status' => 'completed',
+            'steps' => [],
+        ], 200)]);
+
+        try {
+            app(GeminiGateway::class)->generate([], 'instruction');
+            $this->fail('GeminiRequestException was not thrown.');
+        } catch (GeminiRequestException $exception) {
+            $this->assertSame('invalid_upstream_response', $exception->errorCode);
+            $this->assertSame(200, $exception->upstreamStatus);
+        }
+    }
+
+    public function test_transient_error_is_retried_and_then_succeeds(): void
+    {
+        config()->set('ai-chat.gemini.max_retries', 1);
+        Http::fakeSequence()
+            ->pushStatus(503)
+            ->push([
+                'id' => 'interaction-retried',
+                'status' => 'completed',
+                'model' => 'gemini-test',
+                'steps' => [[
+                    'type' => 'model_output',
+                    'content' => [['type' => 'text', 'text' => '再試行後の回答']],
+                ]],
+            ], 200);
+
+        $result = app(GeminiGateway::class)->generate([], 'instruction');
+
+        $this->assertSame('再試行後の回答', $result->text);
+        Http::assertSentCount(2);
     }
 }

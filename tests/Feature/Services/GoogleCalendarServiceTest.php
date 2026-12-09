@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Services;
 
+use App\Enums\MeetingStatus;
 use App\Models\GoogleCalendarCredential;
 use App\Models\Meeting;
 use App\Models\User;
@@ -13,9 +14,11 @@ use App\Services\GoogleCalendarService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
+use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class GoogleCalendarServiceTest extends TestCase
 {
     use RefreshDatabase;
@@ -150,5 +153,23 @@ class GoogleCalendarServiceTest extends TestCase
         app(GoogleCalendarService::class)->syncCanceledMeeting($meeting);
 
         $this->addToAssertionCount(1);
+    }
+
+    public function test_deleted_google_event_does_not_break_local_cancellation(): void
+    {
+        $coach = User::factory()->coach()->create();
+        GoogleCalendarCredential::factory()->forCoach($coach)->create();
+        $meeting = Meeting::factory()->canceled()->forCoach($coach)->create([
+            'google_calendar_event_id' => 'deleted-google-event-id',
+        ]);
+        $gateway = Mockery::mock(GoogleCalendarGatewayContract::class);
+        $gateway->shouldReceive('deleteMeetingEvent')
+            ->once()
+            ->andThrow(new RuntimeException('Google Calendar returned 410 Gone.'));
+        $this->app->instance(GoogleCalendarGatewayContract::class, $gateway);
+
+        app(GoogleCalendarService::class)->syncCanceledMeeting($meeting);
+
+        $this->assertSame(MeetingStatus::Canceled, $meeting->fresh()->status);
     }
 }
