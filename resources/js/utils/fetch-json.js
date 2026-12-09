@@ -7,10 +7,41 @@ function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 }
 
+function xsrfCookieToken() {
+    const cookie = document.cookie
+        .split('; ')
+        .find((value) => value.startsWith('XSRF-TOKEN='));
+
+    return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+}
+
+let csrfInitialization;
+
+export function initializeCsrfProtection(url) {
+    csrfInitialization ??= fetch(url, {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    }).then((response) => {
+        if (!response.ok) {
+            throw new Error(`CSRF initialization failed: ${response.status}`);
+        }
+    }).catch((error) => {
+        csrfInitialization = undefined;
+        throw error;
+    });
+
+    return csrfInitialization;
+}
+
 async function send(method, url, data = null, options = {}) {
     const headers = {
         Accept: 'application/json',
         'X-CSRF-TOKEN': csrfToken(),
+        'X-XSRF-TOKEN': xsrfCookieToken(),
         'X-Requested-With': 'XMLHttpRequest',
         ...(options.headers ?? {}),
     };
@@ -27,7 +58,7 @@ async function send(method, url, data = null, options = {}) {
         method,
         headers,
         body,
-        credentials: 'same-origin',
+        credentials: 'include',
         ...options,
     });
 

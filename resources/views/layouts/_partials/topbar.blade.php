@@ -11,6 +11,10 @@
     $searchCertificationId = $user?->role === \App\Enums\UserRole::Student
         ? $user->defaultEnrollment?->certification_id
         : null;
+    $notificationPopoverVisible = $user !== null && in_array($user->role, [
+        \App\Enums\UserRole::Student,
+        \App\Enums\UserRole::Coach,
+    ], true);
 @endphp
 
 <header class="sticky top-0 z-20 flex items-center gap-3 lg:gap-4 px-4 lg:px-8 py-3 border-b border-subtle bg-surface-canvas/85 backdrop-blur-md">
@@ -44,12 +48,13 @@
     <div class="flex-1"></div>
 
     {{-- 通知ベル + 通知ポップオーバー(ベル横アンカー) --}}
-    @if (Route::has('notifications.index'))
+    @if ($notificationPopoverVisible && Route::has('api.v1.notifications.index'))
         <div
             class="relative"
             data-notification-popover-root
-            data-feed-url="{{ route('notifications.feed') }}"
-            data-mark-all-url="{{ route('notifications.markAllAsRead') }}"
+            data-csrf-cookie-url="{{ url('/sanctum/csrf-cookie') }}"
+            data-feed-url="{{ route('api.v1.notifications.index') }}"
+            data-mark-all-url="{{ route('api.v1.notifications.readAll') }}"
         >
             <button
                 type="button"
