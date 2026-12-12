@@ -14,16 +14,19 @@
 
 ## 動作環境
 
+- Git
 - Docker Desktop / Docker Compose
 - 開発環境は Laravel Sail で構築します（PHP コンテナ・MySQL・Mailpit・phpMyAdmin を起動）
+
+Windows では Docker Desktop の WSL 2 バックエンドと WSL 連携を有効にし、以降のコマンドを WSL 2（Ubuntu など）の Bash で実行してください。macOS / Linux でも Bash 互換のターミナルを使用してください。
 
 ## 環境構築手順
 
 ### 1. リポジトリの clone
 
 ```bash
-git clone <このリポジトリの URL>
-cd <リポジトリ名>
+git clone https://github.com/Natsumi-Ogino/CertifyLMS.git
+cd CertifyLMS
 ```
 
 ### 2. 環境変数ファイルの作成
@@ -66,15 +69,17 @@ sail up -d
 ```bash
 sail artisan key:generate
 sail artisan storage:link
-sail artisan migrate:fresh --seed
+sail artisan migrate --seed
 ```
 
-`storage:link` は教材画像・プロフィール画像の配信に必要です。`migrate:fresh --seed` でテーブル作成とデモデータ投入が行われます（いつでも再実行してデータを初期状態に戻せます）。
+`storage:link` は教材画像・プロフィール画像の配信に必要です。`migrate --seed` で未適用のテーブルを作成し、デモデータを投入します。
+
+> **注意:** `sail artisan migrate:fresh --seed` は全テーブルと既存データを削除してから再構築する破壊的なコマンドです。データを消してよいローカル開発環境を意図的に初期化する場合に限って使用してください。通常の環境構築・更新では `sail artisan migrate --seed` を使用します。
 
 ### 7. フロントエンドのビルド
 
 ```bash
-sail npm install
+sail npm ci
 sail npm run build
 ```
 
@@ -84,12 +89,18 @@ Blade / CSS / JS を編集しながら開発する場合は、`build` の代わ�
 
 http://localhost:8000 にアクセスし、下記の[ログインアカウント](#ログインアカウント)でログインできればセットアップ完了です。
 
-### 9. キューワーカーの起動
+### 9. バックグラウンド処理の起動
 
-通知・メールはデータベースキューで非同期送信されます。アプリケーションとは別のターミナルで、次のワーカーを起動したままにしてください。
+通知・メールはデータベースキューで非同期送信されます。アプリケーションとは別のターミナルで、次のキューワーカーを起動したままにしてください。
 
 ```bash
 sail artisan queue:work --queue=default --tries=3 --timeout=60
+```
+
+面談リマインダー、面談の自動完了、期限切れデータの状態更新などの定期処理を動かすには、さらに別のターミナルでスケジューラを起動したままにしてください。
+
+```bash
+sail artisan schedule:work
 ```
 
 失敗ジョブの確認と再投入には、次のコマンドを使用します。
@@ -118,7 +129,7 @@ sail artisan queue:restart
 
 ## ログインアカウント
 
-`migrate:fresh --seed` 後、以下の固定アカウントが使えます（パスワードはすべて `password`）。
+`migrate --seed` 後、以下の固定アカウントが使えます（パスワードはすべて `password`）。
 
 | ロール | メールアドレス | 備考 |
 |---|---|---|
@@ -165,14 +176,24 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 
 ## 環境変数
 
-`.env.example` をコピーするだけで、すべての機能がローカルで動作します（メールは Mailpit に配信されます）。
+`.env.example` をコピーすると、外部サービスへの実接続を必要としない基本機能とデモデータをローカルで確認できます（メールは Mailpit に配信されます）。Gemini、Google Calendar、Stripe、Pusherとの実連携には、各サービスの認証情報と以下の設定が必要です。
 
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
 - `QUEUE_CONNECTION` — 通知・メールの非同期処理に使用します。既定の `database` ではキューワーカーの起動が必要です
+- `AI_CHAT_ENABLED` / `GEMINI_API_KEY` — Gemini AI相談の有効化とAPI認証に使用します。既定では `AI_CHAT_ENABLED=false` のため、AI相談画面は無効です
 - `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` — Google Cloud で作成したウェブアプリケーション用 OAuth クライアントの認証情報です
 - `GOOGLE_CALENDAR_REDIRECT_URI` — Google Cloud の承認済みリダイレクト URI と完全一致させます。ローカル環境では `http://localhost:8000/settings/google-calendar/callback` を指定します
 - `STRIPE_SECRET` — Stripe テストモードのシークレットキーです。実値はローカルの `.env` だけに設定します
 - `STRIPE_WEBHOOK_SECRET` — Stripe CLI または Stripe Dashboard で発行される Webhook 署名検証用シークレットです。実値はローカルの `.env` だけに設定します
+
+### Gemini AI相談の設定
+
+1. Google AI Studio で Gemini API キーを発行します。
+2. ローカルの `.env` に `GEMINI_API_KEY` を設定します。
+3. ローカルの `.env` で `AI_CHAT_ENABLED=true` に変更します。
+4. 設定をキャッシュしている場合は `sail artisan config:clear` を実行します。
+
+Gemini API キーは Git・ログ・PR・証跡へ含めないでください。API キーを設定しない場合は `AI_CHAT_ENABLED=false` のまま使用し、AI相談以外の機能を確認してください。
 
 ### Google Calendar OAuth の設定
 
